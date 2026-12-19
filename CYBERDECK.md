@@ -1,6 +1,6 @@
 # Cyberdeck 0.2 · Graphite
 
-Native Apple Silicon development build, based on [OpenCode v2.6.4](https://github.com/anomalyco/opencode/releases/tag/v2.6.4) at `a448ad5c1c124f63b3395a2099a9f19269282247`. Start with this guide. The upstream README describes OpenCode releases. See [architecture and extension points](cyberdeck/architecture.md).
+Native Apple Silicon development build, based on [OpenCode v2.6.4](https://github.com/anomalyco/opencode/releases/tag/v2.6.4) at `a448ad5c1c124f63b3395a2099a9f19269282247`. See [architecture and extension points](cyberdeck/architecture.md).
 
 ## Graphite workspace
 
