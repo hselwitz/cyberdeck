@@ -1,8 +1,8 @@
 #:schema ../plugin.schema.json
 id = "chatgpt-limits"
-name = "ChatGPT limits"
+name = "Subscription limits"
 version = "1.0.0"
 contract = "1.22"
-description = "Show account limits from the local Codex CLI in the sidebar"
+description = "Show ChatGPT or Claude subscription limits for the selected model"
 entry = "init.js"
-capabilities = ["process"]
+capabilities = ["process", "server-rpc"]

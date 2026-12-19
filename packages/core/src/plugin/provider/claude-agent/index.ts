@@ -1,5 +1,8 @@
 import { define } from "@opencode/plugin/effect/plugin"
-import { Effect, Option, Stream } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
+import { Rpc } from "@opencode/schema/rpc"
+import { ClaudeProbe } from "./claude/probe.js"
+import { ClaudeQueryOptions } from "./claude/query-options.js"
 import { ClaudeAccounts } from "./claude/accounts.js"
 import { ClaudeIO } from "./claude/io.js"
 import { ClaudeSessions } from "./claude/sessions.js"
@@ -14,6 +17,25 @@ import { Environment } from "../../../environment/index.js"
 import type { PluginInternal } from "../../internal.js"
 
 export const ID = "opencode.provider.claude-agent"
+
+const Limits = Rpc.define({
+  id: "cyberdeck.claude",
+  methods: {
+    limits: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({})),
+      output: Schema.toStandardSchemaV1(
+        Schema.Array(
+          Schema.Struct({
+            minutes: Schema.Number,
+            used: Schema.Number,
+            reset: Schema.Number,
+          }),
+        ),
+      ),
+    },
+  },
+  events: {},
+})
 
 // Tests pass a fake ClaudeIO here. The registry lives outside setup's scope, so a reload can adopt its processes.
 // Restart tests pass their own and close it, as an exiting opencode would.
@@ -31,6 +53,17 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
         () => ClaudeProvider.connection(ctx),
         () => ClaudeProvider.configDirs(ctx),
       )
+      yield* ctx.rpc
+        .register(Limits, {
+          limits: () =>
+            Effect.gen(function* () {
+              const executable = io.which()
+              if (!executable) return []
+              const connection = ClaudeQueryOptions.withoutDefaultFolder(yield* ClaudeProvider.connection(ctx), io)
+              return yield* ClaudeProbe.usage(ClaudeQueryOptions.base({ executable, io, connection }))
+            }),
+        })
+        .pipe(Effect.orDie)
       const sessions = yield* registry.attach({ io, status, storage: ctx.storage, directory: ctx.location.directory })
       yield* ctx.event
         .subscribe({
