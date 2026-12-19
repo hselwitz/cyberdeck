@@ -168,7 +168,7 @@ fn render_car(
                 .key("verb")
                 .pr(6.0)
                 .font(UI)
-                .color(p.muted),
+                .color(p.accent),
         );
     }
     let pill_total = slice.chips + usize::from(slice.extra_chips > 0);
@@ -465,7 +465,7 @@ pub fn label(steps: &[Step]) -> Label {
 #[inline(never)]
 fn build_used_words(p: &Pal, key: &str, l: &Label, animate: bool) -> El {
     let words = |key: &'static str, words: &str| {
-        (!words.is_empty()).then(|| text(words.to_owned()).key(key).font(UI).color(p.muted))
+        (!words.is_empty()).then(|| text(words.to_owned()).key(key).font(UI).color(p.accent))
     };
     let count = |n: usize| {
         let count_key = format!("odo-{key}-count");

@@ -281,16 +281,17 @@ const fn font(name: &'static str, family: &'static str) -> Font {
     Font { name, family }
 }
 
-/// The UI font row's choices, Desktop's default (Inter) first.
+/// The UI font row's choices, Desktop's default (SF Pro) first.
 pub const UI_FONTS: [Font; 4] = [
-    font("Inter", "Inter"),
     font("SF Pro", "System Font, Inter"),
+    font("Inter", "Inter"),
     font("OpenMono", "OpenMono, Inter"),
     font("Commit Mono", "CommitMono, Inter"),
 ];
 
-/// The code font row's choices, Desktop's default (OpenMono, `opencode#64797`) first.
-pub const CODE_FONTS: [Font; 3] = [
+/// The code font row's choices, Graphite default first.
+pub const CODE_FONTS: [Font; 4] = [
+    font("JetBrains Mono", "JetBrains Mono, OpenMono, OpenMono Icons"),
     font("OpenMono", "OpenMono, OpenMono Icons"),
     font("Commit Mono", "CommitMono, OpenMono, OpenMono Icons"),
     font("SF Mono", "ui-monospace, OpenMono, OpenMono Icons"),

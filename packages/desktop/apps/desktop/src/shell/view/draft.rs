@@ -82,7 +82,7 @@ pub(crate) fn draft_handoff(s: &App, panel: El) -> El {
     }
 }
 
-pub(super) fn cyberdeck_mark(p: &Pal) -> El {
+pub(crate) fn cyberdeck_mark(p: &Pal) -> El {
     let rail = |w| el().w(w).h(4.0).fill(p.text);
     let mark = col()
         .child(rail(22.0))
@@ -105,10 +105,10 @@ fn draft_heading() -> El {
 }
 
 /// The new-session page, as Desktop's `new-session/view.tsx`: the wordmark about a quarter of
-/// the way down, the composer 32 below it with where the session will start under that, and the
+/// the way down, the composer 20 below it with where the session will start under that, and the
 /// wordmark's Easter egg (`egg`) about them while it's out.
 /// `panel_sz`: the panel's `(width, height)` last frame, so Frame 1 positions the wordmark at
-/// exact `25.375%` without waiting a frame for `layout_with("draft")` (preventing any mid-fade jump).
+/// exact `20.5%` without waiting a frame for `layout_with("draft")` (preventing any mid-fade jump).
 pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     let (width, panel_h) = panel_sz;
     // A server that refused our credentials or runs an incompatible version covers the draft
@@ -129,12 +129,12 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             .children(crate::speech::listening(s).then(draft_heading))
             .child(super::server_unavailable::panel(p, cover, &tab.server, Some(id)));
     }
-    // The wordmark's top is 25.375% down the panel (`view.tsx:105`), under the 48 pt header;
+    // The wordmark's top is 20.5% down the panel (`view.tsx:105`), under the 48 pt header;
     // fall back to the already-laid-out `panel` height (minus 28 pt debug status bar when visible)
     // on Frame 1 so there is zero vertical jump.
     let fallback_h = (panel_h > 0.0).then(|| if *s.diag.debug { (panel_h - 28.0).max(0.0) } else { panel_h });
     let draft_h = rune::memo::layout_with("draft", |r| r[3]).or(fallback_h);
-    let above_h = draft_h.map(|h| (0.25375 * h - 48.0).max(0.0));
+    let above_h = draft_h.map(|h| (0.205 * h - 48.0).max(0.0));
     // Isolate `draft-composer` from raw `panel_sz`: only the folder path visibility
     // (`width > 560.0`) depends on panel width, so wide-window sidebar toggles still update
     // `egg::view::wordmark` with exact `width` (preserving `#3720` splash alignment and egg
@@ -148,13 +148,13 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     }
     let wrap = rune::region_with("draft-composer", (composer_stamp(s, p), show_folder), || {
         let primary = if missing {
-            crate::location_missing::panel(s, p).max_w(880.0)
+            crate::location_missing::panel(s, p).max_w(744.0)
         } else if !egg
             && let Some(slot) = s.kernel.slots.try_untracked(&super::composer::COMPOSER_EDITOR_REGION)
         {
-            composer_retained(s, p, &slot.draft_region).max_w(880.0)
+            composer_retained(s, p, &slot.draft_region).max_w(744.0)
         } else {
-            composer(s, p).max_w(880.0)
+            composer(s, p).max_w(744.0)
         };
         let location_inputs = (
             super::shell_region_stamp(p),
@@ -180,7 +180,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             let wrap = col()
                 .key("draft-composer")
                 .w_full()
-                .mt(32.0)
+                .mt(20.0)
                 .gap(4.0)
                 .child(composer)
                 .child(tray)
@@ -191,7 +191,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         col()
             .key("draft-composer")
             .w_full()
-            .mt(32.0)
+            .mt(20.0)
             .gap(4.0)
             .child(primary)
             .child(location)
@@ -204,11 +204,11 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
     let content = col()
         .key("draft-content")
         .w_full()
-        .max_w(880.0)
-        .child(if s.settings.theme == "cyberdeck" {
-            cyberdeck_mark(p)
-        } else {
+        .max_w(744.0)
+        .child(if egg || crate::flag("--upstream-wordmark") {
             crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark)
+        } else {
+            super::graphite::heading(s, p, width)
         })
         .children((!draft_pills.is_empty()).then(|| {
             row().key("activity-lane").w_full().mt(16.0).mb(-24.0).gap(6.0).center_y().children(draft_pills)
@@ -218,6 +218,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             (!before.is_empty()).then(|| col().key("plugin-composer-before").w_full().mt(16.0).mb(-20.0).gap(6.0).children(before))
         })
         .child(wrap)
+        .children((panel_h > 510.0 && width > 390.0 && !missing && !egg).then(|| super::graphite::start(s, p, panel_h)))
         .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)));
     let above = match above_h {
         Some(h) => el().key("above").h(h).shrink(),

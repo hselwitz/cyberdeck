@@ -147,7 +147,7 @@ fn side_toggle_shell(host: &dyn PanelsHost, p: &Pal) -> Option<El> {
         toggle
             .child(
                 icon(&LAYOUT_RIGHT_FULL, 16.0)
-                    .color(p.icon_muted)
+                    .color(p.accent)
                     .mirror_in_rtl()
                     .absolute(6.0, 6.0)
                     .opacity(if open { 1.0 } else { 0.0 })

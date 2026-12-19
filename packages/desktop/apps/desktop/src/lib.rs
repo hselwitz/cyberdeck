@@ -351,7 +351,7 @@ macro_rules! define_fonts {
     };
 }
 define_fonts!(
-    eager: ["InterVariable.ttf", "OpenMono-Regular.ttf", "OpenMono-Bold.ttf"],
+    eager: ["InterVariable.ttf", "JetBrainsMono-Regular.ttf", "JetBrainsMono-Bold.ttf", "JetBrainsMono-Italic.ttf", "OpenMono-Regular.ttf", "OpenMono-Bold.ttf"],
     eager_web: ["InterVariable.woff2", "OpenMono-Regular.woff2", "OpenMono-Bold.woff2"],
     italic: ["OpenMono-Italic.ttf"],
     italic_web: ["OpenMono-Italic.woff2"],

@@ -396,7 +396,7 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
 }
 
 /// Computes the exact `[x, y, w, h]` of the New Session wordmark in `inner` view points, matching
-/// `draft.rs` (`48 + (0.25375 * panel_h - 48).max(0)`) and `features/egg/src/lib.rs::Geo::stage`
+/// `draft.rs` (`48 + (0.205 * panel_h - 48).max(0)`) and `features/egg/src/lib.rs::Geo::stage`
 /// (`78×14` whole-point pitch grid rounded inside `panel`) so the splash outline and New Session
 /// wordmark overlap with zero horizontal, vertical, or scale shift.
 fn wordmark_rect(s: &App, cx: &Cx<App>, safe: [f32; 4]) -> ([f32; 2], [f32; 4]) {
@@ -436,7 +436,7 @@ fn wordmark_rect(s: &App, cx: &Cx<App>, safe: [f32; 4]) -> ([f32; 2], [f32; 4]) 
     let bh = bw * (f64::from(WORDMARK_VIEW_H) / f64::from(WORDMARK_VIEW_W));
     let content = (pw - 48.0).min(880.0);
     let bx = 24.0 + (pw - 48.0 - content) / 2.0 + (content - bw) / 2.0;
-    let by = f64::from(48.0 + (0.25375 * draft_h - 48.0).max(0.0));
+    let by = f64::from(48.0 + (0.205 * draft_h - 48.0).max(0.0));
     let pitch = (bw / 78.0).round().max(3.0);
     let stage_w = pitch * 78.0;
     let stage_h = pitch * 14.0;
@@ -532,7 +532,7 @@ pub(super) fn view(s: &App, p: &Pal, cx: &Cx<App>, safe: [f32; 4], reduced_motio
             .unmirrored()
             .paint_contained(main)
             .child(
-                if s.settings.theme == "cyberdeck" {
+                if !crate::flag("--upstream-wordmark") {
                     super::draft::cyberdeck_mark(p).absolute(mark_x, mark_y).size(mark_w, mark_h)
                 } else {
                     canvas(wordmark_shape(stroke, progress)).absolute(mark_x, mark_y).size(mark_w, mark_h)

@@ -428,7 +428,7 @@ pub fn view(s: &App, p: &Pal) -> El {
         .min_h(0.0)
         .child(actions)
         // The same 10 pt below the actions whether pins or the first heading come next.
-        .child(el().key("nav-actions-gap").h(10.0))
+        .child(el().key("nav-actions-gap").h(12.0))
         .child(panes)
 }
 
@@ -445,7 +445,7 @@ fn user_header(s: &App, p: &Pal, sec: &Section, id: &str, name: &str) -> El {
 }
 
 fn action_btn(p: &Pal, key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: bool) -> El {
-    let ink = if pressed { p.text } else { p.faint };
+    let ink = if key == "nav-new" { p.accent } else if pressed { p.text } else { p.muted };
     row()
         .key(key)
         .role("button")

@@ -392,6 +392,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
                 .center_y()
                 .children(header_slots_iter.take().unwrap_or_default())
         }))
+        .child(super::graphite::brand(p))
         .children(actions_el)
         .children({
             let sections = crate::plugin_host::sidebar_section_slots(s, p);
@@ -406,6 +407,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
             col().key("sidebar-list").w_full().grow(1.0).shrink().min_h(0.0).child(list(s, p))
         }))
         .children(selection::bar(s, p))
+        .child(super::graphite::workspace(s, p))
         .children({
             let footers = crate::plugin_host::sidebar_footer_slots(s, p);
             (!footers.is_empty()).then(|| {

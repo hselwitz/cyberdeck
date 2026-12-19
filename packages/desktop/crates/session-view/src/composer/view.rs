@@ -48,6 +48,7 @@ fn apply_card_surface_in(
     underlay
         .fill(composer_fill(p))
         .elevate(p.raised)
+        .box_shadow(Pal::ring_in(p.border))
         .clip_soft(0.0)
 }
 

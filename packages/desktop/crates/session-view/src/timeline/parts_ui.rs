@@ -27,13 +27,14 @@ pub(super) fn user_bubble_shell(
         if above { 4.0 } else { 10.0 },
         if below { 4.0 } else { 10.0 },
     );
-    let fill = if pending { p.layer1 } else { p.layer2 };
+    let fill = if pending { p.bg_base } else { p.layer1 };
     let mut bubble = col()
         .key("bubble")
         .px(12.0)
         .pt(8.0)
-        .corners([10.0, top, end, 10.0])
+        .corners([2.0, top, end, 2.0])
         .fill(fill)
+        .child(el().absolute(0.0, 0.0).w(2.0).h_full().fill(if pending { p.faint } else { p.accent }))
         .hover_group_focus()
         // The bubble stays in the timeline's direction, so its tightened corners always face the
         // timeline's outer wall; its lines read their own way inside it (`dir_by_paragraph`).
@@ -46,7 +47,7 @@ pub(super) fn user_bubble_shell(
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
-                .corners([10.0, top, end, 10.0])
+                .corners([2.0, top, end, 2.0])
                 .fill(lift.alpha(0.1))
                 .opacity(glow)
                 .opacity_motion(INSTANT),
@@ -151,16 +152,15 @@ pub(super) fn wrap_bubble_row(
     let bubble = if definite_width {
         row()
             .w_full()
-            .justify_end()
             .child(face.max_w_frac(1.0).shrink())
     } else {
         face.max_w_frac(1.0)
     };
     let mut lane = col()
-        .w_frac(0.82)
+        .w_frac(0.94)
         .max_w(crate::style::bubble_max())
-        .self_end()
-        .items_end()
+        .self_start()
+        .items_start()
         .child(bubble);
     // Use the existing space before the reply. The footer must not size the bubble or its row.
     if let Some(footer) = footer.filter(|_| status.is_none() && !moving_fold) {

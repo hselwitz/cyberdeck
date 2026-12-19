@@ -1,6 +1,12 @@
-# Cyberdeck 0.1
+# Cyberdeck 0.2 · Graphite
 
 Native Apple Silicon development build, based on [OpenCode v2.6.4](https://github.com/anomalyco/opencode/releases/tag/v2.6.4) at `a448ad5c1c124f63b3395a2099a9f19269282247`. Start with this guide. The upstream README describes OpenCode releases. See [architecture and extension points](cyberdeck/architecture.md).
+
+## Graphite workspace
+
+The sidebar lists recent sessions. Use the sidebar toggle for focus or switch back to tabs in Settings → Preferences. A new session shows the current folder, Git branch when available, and configured provider. The project shortcuts appear when there is room. In an active session use Open file or Terminal in the sidebar. The top-right panel toggle opens the inspector. Choose Review for real changes, context for usage, or a tool row to expand its details.
+
+Graphite is the default dark theme. Settings → Appearance retains alternative palettes and custom fonts. SF Pro is the default interface typeface on macOS. JetBrains Mono is bundled for code, with its SIL license in the app resources. Set Terminal Font to JetBrains Mono for the same face in the terminal. The upstream wordmark interaction is accessible with `open ~/Applications/Cyberdeck.app --args --upstream-wordmark` after quitting.
 
 ## Launch and develop
 

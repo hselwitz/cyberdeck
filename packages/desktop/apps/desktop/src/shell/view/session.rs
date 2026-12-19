@@ -402,7 +402,8 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         })
         .children(narrow_find)
         .child(timeline_stack)
-        .child(composer_dock_with(s, p, composer_hash));
+        .child(composer_dock_with(s, p, composer_hash))
+        .children(displayed.filter(|_| with_header && !s.narrow()).and_then(|sid| super::graphite::status(s, p, sid)));
     if *s.diag.debug {
         col()
             .key("session-debug-wrap")

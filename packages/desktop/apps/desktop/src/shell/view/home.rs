@@ -8,7 +8,7 @@ pub(crate) mod list;
 pub(crate) mod projects;
 mod row;
 mod search;
-mod servers;
+pub(super) mod servers;
 pub(crate) mod tip;
 
 pub(crate) use projects::home_projects_popover;

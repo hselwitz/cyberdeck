@@ -70,7 +70,7 @@ pub(in crate::shell::view) fn location(s: &App, p: &Pal, show_folder: bool) -> E
             s.open_project_switcher();
         })
         .child(if projectless { icon(&ic::FOLDER, 16.0).color(p.icon_muted) } else { crate::icons::badge(s, p, project, &name) })
-        .child(text(name.clone()).font(UI).color(p.muted).group_color(p.text).truncate_fade())
+        .child(text(name.clone()).font(UI_MED).color(p.text).group_color(p.text).truncate_fade())
         .child(icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted));
     let server = crate::servers::runtime::active(s);
     let branch = s.sidebar_inbox.branches.get(server, source);
@@ -109,7 +109,7 @@ pub(in crate::shell::view) fn location(s: &App, p: &Pal, show_folder: bool) -> E
             .on_press(move |s: &mut App, tx: &mut Tx| {
                 s.open_project_worktrees(&id, tx);
             })
-            .child(icon(&ic::BRANCH, 16.0).color(p.icon_muted))
+            .child(icon(&ic::BRANCH, 16.0).color(p.accent))
             .children(label.map(|l| text(l.to_owned()).dir(rune::Direction::Auto).font(UI).color(p.muted).group_color(p.text).truncate_fade()))
             .children(skeleton.then(|| el().key("branch-skeleton").size(48.0, 8.0).radius(4.0).fill(p.layer2).a11y_hidden()))
             .children(onboarding.then(|| el().key("workspace-onboarding-dot").size(6.0, 6.0).radius(3.0).fill(p.accent)))
@@ -195,7 +195,7 @@ fn folder(p: &Pal, dir: &str) -> El {
         .justify_end()
         .center_y()
         .dir(rune::Direction::Ltr)
-        .child(text(shown).font(UI).color(p.faint).truncate_head());
+        .child(text(shown).font(rune::TextStyle::new(11.5, 440.0).mono().lh(16.0)).color(p.muted).truncate_head());
     row()
         .key("location-path")
         .grow(1.0)

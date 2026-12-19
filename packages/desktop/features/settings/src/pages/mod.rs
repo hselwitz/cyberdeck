@@ -241,6 +241,7 @@ pub fn header(p: &Pal, title: &str, description: &str) -> El {
 pub fn header_with(p: &Pal, title: &str, description: &str, actions: Option<El>) -> El {
     row()
         .key("settings-tab-header")
+        .child(el().w(3.0).h(18.0).radius(1.5).fill(p.accent))
         .w_full()
         .gap(16.0)
         .child(
@@ -267,7 +268,7 @@ pub fn section(p: &Pal, key: &str, title: Option<&str>, content: El) -> El {
         .key(key.to_owned())
         .w_full()
         .gap(16.0)
-        .children(title.map(|t| text(t.to_owned()).role("heading").level(2).font(NAME).color(p.text)))
+        .children(title.map(|t| text(t.to_owned()).role("heading").level(2).font(NAME).color(p.accent)))
         .child(content)
 }
 

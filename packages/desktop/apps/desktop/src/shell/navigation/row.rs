@@ -153,6 +153,7 @@ fn render_draft_row_inner(p: &Pal, uid: &str, id: &str, title: String, selected:
             .radius(6.0)
             .clip_x()
             .fill(if selected { p.pressed } else { Color::TRANSPARENT })
+            .children(selected.then(|| el().absolute(0.0, 6.0).size(2.0, 16.0).fill(p.accent)))
             .hover(if selected { p.pressed } else { p.hover })
             .focus_inset(p)
             .on_press(move |s: &mut App, tx: &mut Tx| s.select_tab(&uid, tx))
@@ -417,6 +418,7 @@ fn render_session_row(
             .hover_group_focus()
             .hover_motion(INSTANT, INSTANT)
             .fill(if highlighted || marked { p.pressed } else { Color::TRANSPARENT })
+            .children(selected.then(|| el().absolute(0.0, 6.0).size(2.0, 16.0).fill(p.accent)))
             .hover(if highlighted { p.pressed } else { p.hover })
             .press(p.pressed)
             .on_press(move |s: &mut App, tx: &mut Tx| {

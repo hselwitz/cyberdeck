@@ -446,6 +446,8 @@ fn header_in_with_toggle(
         }));
     let bar = row()
         .key(header_key(scope))
+        .fill(p.layer1)
+        .child(el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(1.0).fill(p.border_muted))
         .w_full()
         .h(48.0)
         .pl(10.0)

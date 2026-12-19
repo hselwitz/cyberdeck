@@ -10,7 +10,7 @@ named_enum! {
     NavMode {
         Tabs => "tabs", "navigation.setting.mode.tabs",
         Sessions => "sessions", "rune.navigation.mode.sidebar",
-    } default Tabs
+    } default Sessions
 }
 
 named_enum! {
@@ -128,11 +128,11 @@ pub struct NavigationSettings {
     pub running_at_bottom: bool,
 }
 
-/// Desktop defaults to Tabs, matching `TabLayout::Horizontal`; the Sidebar defaults to Recent.
+/// Cyberdeck starts with the recent session list. Saved tab layouts take precedence.
 impl Default for NavigationSettings {
     fn default() -> Self {
         Self {
-            mode: NavMode::Tabs,
+            mode: NavMode::Sessions,
             sidebar_sort: SidebarSort::Recent,
             group_by: GroupBy::None,
             manual_group_by: ManualGroupBy::None,

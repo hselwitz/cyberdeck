@@ -215,7 +215,7 @@ pub(super) fn trigger_button_face(
                 .key("subtitle")
                 .dir(dir)
                 .font(font)
-                .color(p.text)
+                .color(if t.code { p.v2.text_code_accent } else { p.text })
                 .truncate_fade(),
         )
         .shrink()

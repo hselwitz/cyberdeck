@@ -125,6 +125,7 @@ fn built_in_list(name: &str) -> Option<&'static str> {
         *dst = src.to_ascii_lowercase();
     }
     match std::str::from_utf8(&buf[..name.len()]).ok()? {
+        "jetbrains mono" => Some("JetBrains Mono, OpenMono, OpenMono Icons"),
         "openmono" => Some(TERMINAL_FALLBACK),
         "commitmono" | "commit mono" => Some("CommitMono, OpenMono, OpenMono Icons"),
         "ibm plex mono" => Some("IBM Plex Mono, OpenMono, OpenMono Icons"),

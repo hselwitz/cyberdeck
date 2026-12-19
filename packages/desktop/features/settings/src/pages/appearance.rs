@@ -18,8 +18,8 @@ use crate::{Settings, list, setting, setting_with};
 
 /// Desktop's defaults, shown as each field's placeholder (`sansDefault`, `monoDefault`,
 /// `terminalDefault`, `packages/app/src/settings/model.tsx:41-45`, `opencode#64797`).
-const UI_DEFAULT: &str = "Inter";
-const CODE_DEFAULT: &str = "OpenMono";
+const UI_DEFAULT: &str = UI_FONTS[0].name;
+const CODE_DEFAULT: &str = CODE_FONTS[0].name;
 const TERMINAL_DEFAULT: &str = "OpenMono";
 
 fn terminal_preview_family(st: &Settings) -> Family {

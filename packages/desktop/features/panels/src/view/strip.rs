@@ -289,13 +289,13 @@ fn assemble_tab_bar(
     end_slots: Vec<El>,
     trailing: Option<El>,
 ) -> El {
-    // Stationary edge-pinned gradient scrims over `p.bg_base` replace `ScrollFade::feather` so
+    // Stationary edge-pinned gradient scrims over `p.layer1` replace `ScrollFade::feather` so
     // the horizontal tab strip stays in the main render pass with zero offscreen `Kind::Layer`.
     // Rune mirrors `linear_gradient` automatically in RTL (`el/direction.rs:mirror_visual`), while
     // `origin.x` is physical so `live_w_frac` scales inward from each edge in both LTR and RTL.
     let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
     let (start_ox, end_ox) = if rtl { (1.0, 0.0) } else { (0.0, 1.0) };
-    let clear = p.bg_base.alpha(0.0);
+    let clear = p.layer1.alpha(0.0);
     let start_scrim = el()
         .key(format!("side-tab-fade-start-{slug}"))
         .pin(Some(0.0), Some(0.0), None, Some(0.0))
@@ -303,7 +303,7 @@ fn assemble_tab_bar(
         .origin(start_ox, 0.5)
         .linear_gradient(
             std::f32::consts::FRAC_PI_2,
-            [(0.0, p.bg_base), (1.0, clear)],
+            [(0.0, p.layer1), (1.0, clear)],
         )
         .live_w_frac(&start_fade)
         .inert()
@@ -315,7 +315,7 @@ fn assemble_tab_bar(
         .origin(end_ox, 0.5)
         .linear_gradient(
             -std::f32::consts::FRAC_PI_2,
-            [(0.0, p.bg_base), (1.0, clear)],
+            [(0.0, p.layer1), (1.0, clear)],
         )
         .live_w_frac(&end_fade)
         .inert()
@@ -339,6 +339,8 @@ fn assemble_tab_bar(
     row()
         .w_full()
         .h(bar_h)
+        .fill(p.layer1)
+        .child(el().pin(Some(0.0), None, Some(0.0), Some(0.0)).h(1.0).fill(p.border_muted).inert())
         .pl(pad_x)
         .pr(pad_x)
         .gap(if compact { 4.0 } else { 8.0 })

@@ -9,7 +9,7 @@ if [[ ! -x .cyberdeck/bin/bun ]]; then
   ln -s ../node_modules/.bin/bun .cyberdeck/bin/bun
 fi
 export OPENCODE_RUNE_WINDOW_TITLE=Cyberdeck OPENCODE_RUNE_BUNDLE_ID=dev.cyberdeck.desktop
-export OPENCODE_RUNE_URL_SCHEME=cyberdeck OPENCODE_RUNE_VERSION=0.1.0
+export OPENCODE_RUNE_URL_SCHEME=cyberdeck OPENCODE_RUNE_VERSION=0.2.0
 cli=packages/cli/dist/cli-darwin-arm64/bin/opencode
 if [[ ${1:-} != --desktop-only || ! -x $cli ]]; then
   bun install --frozen-lockfile
@@ -24,7 +24,7 @@ iconutil -c icns .cyberdeck/Cyberdeck.iconset -o "$res/Cyberdeck.icns"
 cp -f packages/desktop/target/debug/opencode-desktop "$app/Contents/MacOS/Cyberdeck"
 cp -f "$cli" "$res/opencode-cli"
 echo 2.6.4 > "$res/opencode-cli.version"
-cp LICENSE packages/desktop/THIRD_PARTY_NOTICES.md "$res/"
+cp LICENSE packages/desktop/apps/desktop/assets/fonts/JetBrainsMono-LICENSE.txt packages/desktop/THIRD_PARTY_NOTICES.md "$res/"
 cp packages/desktop/LICENSE "$res/Desktop-LICENSE"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

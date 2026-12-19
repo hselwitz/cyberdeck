@@ -214,12 +214,12 @@ pub(super) fn context_button(
         let label = plugin_message(s, "context", lang, "usage.toggle", "Toggle session context");
         let cost_text = format_number(
             usage.cost,
-            &NumberFormat { style: Some(NumberStyle::Currency), ..Default::default() },
+            &NumberFormat { style: Some(NumberStyle::Currency), max_fraction: (usage.cost < 0.01).then_some(4), ..Default::default() },
         );
         // Count sits in a `button-v2`, which sets figures at one width (`button.css:21`).
-        let metric_font = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04).features("\"tnum\"");
+        let metric_font = TextStyle::new(11.5, 450.0).mono().lh(20.0).tracking(-0.04).features("\"tnum\"");
         // Light-mode `faint` drops to ~3.1:1 on white; lift metric digits to `muted` (`ui_nodes.rs:311`).
-        let faint_digit = if !p.dark { p.muted } else { p.faint };
+        let faint_digit = p.muted;
 
         let mut btn = row()
             .key(btn_key)
@@ -259,7 +259,7 @@ pub(super) fn context_button(
         btn = btn.child(tokens_el);
 
         if usage.show_cost {
-            let cost_val = (usage.cost * 100.0).round();
+            let cost_val = (usage.cost * 10_000.0).round();
             let cost_key = scoped(scope, &format!("header-cost-{sid}"));
             let cost = odometer_end(cost_key, cost_text, cost_val, metric_font, faint_digit);
             // A faint dot between the count and the cost.
@@ -359,7 +359,7 @@ fn compact_progress_circle(p: &Pal, percent: u32) -> El {
         out = out.child(place(icon(track, RING_SIZE).color(p.q.layer4)));
     }
     if let Some(arc) = arc {
-        out = out.child(place(icon(arc, RING_SIZE).color(p.icon)));
+        out = out.child(place(icon(arc, RING_SIZE).color(p.accent)));
     }
     out
 }

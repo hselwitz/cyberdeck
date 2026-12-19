@@ -19,6 +19,7 @@ use crate::pickers::Kind;
 mod chrome;
 mod composer;
 mod draft;
+mod graphite;
 pub(crate) mod draft_location;
 mod header;
 mod header_fit;
