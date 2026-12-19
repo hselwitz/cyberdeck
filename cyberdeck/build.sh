@@ -20,7 +20,8 @@ app="$PWD/.cyberdeck/Cyberdeck.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" .cyberdeck/Cyberdeck.iconset
 res="$app/Contents/Resources"
 swift cyberdeck/icon.swift .cyberdeck/Cyberdeck.iconset
-iconutil -c icns .cyberdeck/Cyberdeck.iconset -o "$res/Cyberdeck.icns"
+# The desktop launcher checks this exact filename before applying its development Dock icon.
+iconutil -c icns .cyberdeck/Cyberdeck.iconset -o "$res/icon.icns"
 cp -f packages/desktop/target/debug/opencode-desktop "$app/Contents/MacOS/Cyberdeck"
 cp -f "$cli" "$res/opencode-cli"
 echo 2.6.4 > "$res/opencode-cli.version"
@@ -36,7 +37,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$OPENCODE_RUNE_VERSION</string>
 <key>CFBundleShortVersionString</key><string>$OPENCODE_RUNE_VERSION</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleIconFile</key><string>Cyberdeck.icns</string>
+<key>CFBundleIconFile</key><string>icon.icns</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Dictate a prompt in Cyberdeck.</string>
 <key>NSCameraUsageDescription</key><string>Scan a server pairing code.</string>
