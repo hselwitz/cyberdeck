@@ -145,9 +145,12 @@ pub const DOCK_W: f32 = CONTENT_W + 2.0 * DOCK_SIDE;
 /// The new-session Easter egg's paddle grows out of the composer from this radius.
 pub const COMPOSER_RADIUS: f32 = 10.0;
 
-/// The composer surface's background fill: `layer1` in dark mode, `bg_base` in light mode.
+/// Graphite keeps a raised composer on both the light and dark workspace.
 pub fn composer_fill(p: &Pal) -> Color {
-    if p.dark { p.layer1 } else { p.bg_base }
+    if p.dark || crate::themes::all().get(p.theme).is_some_and(|theme| theme.id == "cyberdeck") {
+        return p.layer1;
+    }
+    p.bg_base
 }
 
 /// Shared outline quote glyph used by quote buttons and quote cards.
