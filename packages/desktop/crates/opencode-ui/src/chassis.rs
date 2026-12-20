@@ -2,7 +2,7 @@
 //! the few elements that take an edge cut at 45°, as the mark is.
 
 use crate::palette::Pal;
-use rune::{Color, El, LineCap, Shape, el};
+use rune::{Color, El, Shape, el};
 
 /// The seams on a flush panel's `[top, right, bottom, left]` sides, drawn over its contents
 /// (which fill the panel and would cover a border). Pin it last among the panel's children; the
@@ -26,11 +26,17 @@ pub const CHAMFER: f32 = 7.0;
 /// element must not clip its children there).
 pub fn chamfer(behind: Color, edge: Option<Color>, outset: f32) -> El {
     let (c, o) = (CHAMFER + outset, outset);
-    let cap = Shape::new().fill(vec![[0.0, 0.0], [c + 0.5, 0.0], [0.0, c + 0.5]], behind);
-    // Square ends run half a point into the outline it joins, so the joint has no notch.
     let cap = match edge {
-        Some(edge) => cap.line([c, o + 0.5], [o + 0.5, c], 1.0, LineCap::Square, edge),
-        None => cap,
+        // The cut's edge is a band exactly 1 pt across (√2 along each side), laid where the cap
+        // has taken the outline away, so it matches the outline's weight and nothing paints twice
+        // where they meet.
+        Some(edge) => {
+            let w = c + std::f32::consts::SQRT_2;
+            Shape::new()
+                .fill(vec![[0.0, 0.0], [w, 0.0], [0.0, w]], behind)
+                .fill(vec![[c, 0.0], [w, 0.0], [0.0, w], [0.0, c]], edge)
+        }
+        None => Shape::new().fill(vec![[0.0, 0.0], [c + 0.5, 0.0], [0.0, c + 0.5]], behind),
     };
     el().key("chamfer")
         .pin(Some(-o), Some(-o), None, None)
