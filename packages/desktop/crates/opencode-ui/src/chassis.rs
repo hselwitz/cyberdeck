@@ -20,18 +20,18 @@ pub const CHAMFER: f32 = 7.0;
 
 /// A 45° cut across an element's top-left corner, [`CHAMFER`] pt along each edge, as the mark's
 /// cuts are: the corner painted in `behind` (what the element sits on) and, for an element with a
-/// 1 pt outline, the cut's own edge in `edge`. Rune has no cut-corner primitive, so the cut is a
+/// 0.5 pt outline (`Pal::ring_in`), the cut's own edge in `edge`. Rune has no cut-corner primitive, so the cut is a
 /// cap laid over the corner: pin it last among the element's children. `outset` pt reaches past
 /// the element's edges, over an outer ring or shadow it would otherwise leave at the corner (the
 /// element must not clip its children there).
 pub fn chamfer(behind: Color, edge: Option<Color>, outset: f32) -> El {
     let (c, o) = (CHAMFER + outset, outset);
     let cap = match edge {
-        // The cut's edge is a band exactly 1 pt across (√2 along each side), laid where the cap
-        // has taken the outline away, so it matches the outline's weight and nothing paints twice
-        // where they meet.
+        // The cut's edge is a band as wide across as the outline (`Pal::ring_in`'s 0.5 pt, so
+        // √2 × that along each side), laid where the cap has taken the outline away, so it
+        // matches the outline's weight and nothing paints twice where they meet.
         Some(edge) => {
-            let w = c + std::f32::consts::SQRT_2;
+            let w = c + 0.5 * std::f32::consts::SQRT_2;
             Shape::new()
                 .fill(vec![[0.0, 0.0], [w, 0.0], [0.0, w]], behind)
                 .fill(vec![[c, 0.0], [w, 0.0], [0.0, w], [0.0, c]], edge)
