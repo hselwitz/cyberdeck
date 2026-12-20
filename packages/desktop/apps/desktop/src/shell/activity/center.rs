@@ -3,7 +3,8 @@ use super::{Activity, for_row, outcome};
 use crate::App;
 use crate::palette::{Elevate, Pal};
 use crate::shell::navigation::model::Status;
-use crate::view::{UI, UI_MED};
+use crate::view::UI_MED;
+use opencode_ui::style::{CAPTION, TELEMETRY};
 use opencode_kernel::{AppOverlays, Slot};
 use opencode_kit::model::SessionInfo;
 use opencode_ui::focus::FocusExt;
@@ -17,7 +18,6 @@ const LIST: &str = "deck-activity-scroll";
 const PANEL: &str = "deck-activity-center";
 const RECENT: usize = 8;
 const DAY: i64 = 86_400_000;
-const CAPTION: TextStyle = TextStyle::new(10.5, 590.0).lh(16.0).tracking(1.15);
 const SMALL: TextStyle = TextStyle::new(11.5, 460.0).lh(16.0);
 const CLOCK: TextStyle = TextStyle::new(11.0, 480.0).mono().lh(16.0);
 static SIGNAL: Icon = Icon {
@@ -201,7 +201,7 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
     let ink = if needed > 0 {
         p.warning
     } else if live > 0 || open {
-        p.accent
+        p.signal
     } else {
         p.icon_muted
     };
@@ -222,7 +222,7 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
         .no_window_drag()
         .preserve_focus_on_press(true)
         .focus_inset(p)
-        .radius(6.0)
+        .radius(3.0)
         .h(30.0)
         .center_y()
         .gap(8.0)
@@ -261,7 +261,7 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
         } else {
             format!("{live} live")
         };
-        row().center_y().h(19.0).px(6.0).radius(5.0).fill(ink.alpha(0.10)).child(text(count).font(SMALL).color(ink))
+        row().center_y().h(19.0).px(6.0).radius(2.0).fill(ink.alpha(0.10)).child(text(count).font(TELEMETRY).color(ink))
     }))
 }
 
@@ -295,7 +295,7 @@ fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
         .gap(7.0)
         .px(9.0)
         .py(7.0)
-        .radius(7.0)
+        .radius(3.0)
         .items_start()
         .fill(if selected { p.layer2 } else { Color::TRANSPARENT })
         .hover(p.hover)
@@ -358,7 +358,7 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         if idx == 0 || items[idx - 1].group != item.group {
             let (heading, ink) = match item.group {
                 Group::Attention => ("NEEDS YOU", p.warning),
-                Group::Working => ("WORKING", p.accent),
+                Group::Working => ("WORKING", p.signal),
                 Group::Recent => ("RECENT", p.faint),
             };
             list = list.child(text(heading).font(CAPTION).color(ink).px(10.0).pt(9.0).pb(3.0));
@@ -377,7 +377,7 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .anchored(anchor, side, Align::Start, 6.0)
         .w((window.0 - 24.0).clamp(220.0, 348.0))
         .padding(6.0)
-        .radius(11.0)
+        .radius(4.0)
         .fill(p.bg_base)
         .border(1.0, p.border_muted)
         .elevate(p.floating)
@@ -389,9 +389,9 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
                 .center_y()
                 .px(10.0)
                 .h(36.0)
-                .child(text("Activity").font(TextStyle::new(14.0, 600.0).lh(20.0)).color(p.text))
+                .child(text("ACTIVITY").font(CAPTION).color(p.text))
                 .child(spacer())
-                .child(text(format!("{live} live")).font(UI).color(if live > 0 { p.accent } else { p.faint })),
+                .child(text(format!("{live} live")).font(TELEMETRY).color(if live > 0 { p.signal } else { p.faint })),
         )
         .child(el().h(1.0).w_full().fill(p.border_muted))
         .child(session_view::scroller::scroller(LIST).build::<App>(p, viewport, list));

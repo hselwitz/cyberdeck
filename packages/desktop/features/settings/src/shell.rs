@@ -409,7 +409,7 @@ fn nav_item<H: SettingsHost + 'static>(s: &H, p: &Pal, page: &Page) -> El {
         .hover_motion(NAV_FADE, NAV_FADE)
         .on_press(move |s: &mut H, tx: &mut Tx| press_nav_item(s, &to, tx))
         .on_drag(move |s: &mut H, d: &mut Drag, tx: &mut Tx| drag_nav_item(s, &pressed, d, tx))
-        .child(icon(glyph(s, page), 16.0).color(if on { p.accent } else { ink }).group_color(p.text))
+        .child(icon(glyph(s, page), 16.0).color(if on { p.action } else { ink }).group_color(p.text))
         .child(text(label).font(TAB).color(ink).group_color(p.text).truncate())
 }
 

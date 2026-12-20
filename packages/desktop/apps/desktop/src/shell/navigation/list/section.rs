@@ -190,7 +190,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
                 .children(leading)
                 .child(title_el)
                 .child(spacer())
-                .child(text(running).font(section_head::LABEL).color(p.faint))
+                .child(text(running).font(opencode_ui::style::TELEMETRY).color(p.faint))
                 .child(icon(&ic::ARROW_DOWN_TO_LINE, 12.0).color(p.icon_muted));
             (hdr, hdr_end) = section_head::end(s, p, hdr, end, marked, options, sec.collapsed);
         } else {

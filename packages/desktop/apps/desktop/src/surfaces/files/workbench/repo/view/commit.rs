@@ -50,14 +50,14 @@ pub(super) fn filter_button(p: &Pal, files: &[Pick], scope: &Scope) -> El {
         } else {
             rune::Color::TRANSPARENT
         })
-        .child(icon(&icons::SLIDERS, 14.0).color(if active { p.accent } else { p.muted }))
+        .child(icon(&icons::SLIDERS, 14.0).color(if active { p.action } else { p.muted }))
         .child(
             text("This session")
                 .font(LABEL)
                 .color(if active { p.text } else { p.muted }),
         )
         .children((!active).then(|| text(count.to_string()).font(META).color(p.muted)))
-        .children(active.then(|| icon(&icons::CLOSE_SMALL, 13.0).color(p.accent)))
+        .children(active.then(|| icon(&icons::CLOSE_SMALL, 13.0).color(p.action)))
         .on_press(move |s: &mut App, tx: &mut Tx| {
             filter::set_scope(s, !active);
             tx.instant();

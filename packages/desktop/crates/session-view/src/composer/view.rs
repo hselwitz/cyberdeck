@@ -57,7 +57,7 @@ fn submit_button_face(p: &Pal, stop: bool, shell: bool, live: bool) -> El {
     let glyph = match (stop, shell) {
         (true, _) => icon(&ic::STOP, 16.0).key("stop-glyph"),
         (false, true) => icon(&ic::ARROW_UNDO_DOWN, 16.0).key("send-glyph"),
-        (false, false) => icon(&ic::ARROW_UP, 16.0).key("send-glyph"),
+        (false, false) => icon(&opencode_ui::brand::SEND, 16.0).key("send-glyph"),
     };
     let label = if stop {
         opencode_i18n::t!("ui.promptInput.stop")

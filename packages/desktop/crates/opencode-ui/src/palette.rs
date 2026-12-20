@@ -33,6 +33,12 @@ pub struct Pal {
     pub muted: Color,
     pub faint: Color,
     pub accent: Color,
+    /// `state-fg-live`: a working agent's light and the mark's return. A theme that names none
+    /// keeps `accent`.
+    pub signal: Color,
+    /// `text-text-action`: selection markers, active tools and a tool call's verbs. A theme that
+    /// names none keeps `accent`.
+    pub action: Color,
     pub icon: Color,
     pub icon_muted: Color,
     pub icon_faint: Color,
@@ -464,6 +470,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
     let c = |n: &str| resolve_color(&t, &fallback, dark, n);
     let avatar = |n: &str| (c(&format!("avatar-bg-{n}")), c(&format!("avatar-border-{n}")));
     let text = c("text-text-base");
+    let accent = c("text-text-accent");
     let layer2 = c("background-bg-layer-02");
     let bg_accent = c("background-bg-accent");
     let themed = theme > 0 && !fell_back;
@@ -531,7 +538,9 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         bg_base: c("background-bg-base"), bg_deep: c("background-bg-deep"),
         layer1: c("background-bg-layer-01"), layer2, layer3: c("background-bg-layer-03"),
         contrast: c("background-bg-contrast"), text, muted: c("text-text-muted"),
-        faint: c("text-text-faint"), accent: c("text-text-accent"),
+        faint: c("text-text-faint"), accent,
+        signal: t.try_color("state-fg-live").unwrap_or(accent),
+        action: t.try_color("text-text-action").unwrap_or(accent),
         icon: c("icon-icon-base"), icon_muted: c("icon-icon-muted"),
         icon_faint: c("icon-icon-faint"), icon_contrast: c("icon-icon-contrast"),
         border: c("border-border-base"), border_muted: c("border-border-muted"),
@@ -549,7 +558,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         interactive: c("icon-interactive-base"), search_bg: t.alpha(layer2, 0.6),
         // color-mix(in oklch, text-base 8%, transparent)
         inline_code_bg: t.alpha(text, 0.08),
-        selection: t.alpha(c("text-text-accent"), 0.3),
+        selection: t.alpha(accent, 0.3),
         field_selection: crate::field_selection::field_selection(dark, active_sel, (is_contrast(theme) || (raised && !cfg!(target_os = "macos"))).then(|| (bg_accent, c("text-text-contrast"))), |c, a| t.alpha(c, a)),
         timeline_selection: if dark { t.alpha(c("blue-400"), 0.25) } else { t.alpha(c("blue-1100"), 0.1) },
         cancelled: pick("state-fg-warning", "yellow-900"),

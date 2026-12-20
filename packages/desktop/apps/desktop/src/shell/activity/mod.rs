@@ -72,7 +72,7 @@ impl Activity<'_> {
     pub(crate) fn ink(self, p: &Pal) -> Color {
         match self {
             Self::NeedsYou { .. } => p.warning,
-            Self::Working { .. } => p.accent,
+            Self::Working { .. } => p.signal,
             Self::Completed => p.success,
             Self::Failed => p.danger,
             Self::Stopped | Self::Idle => p.faint,
@@ -84,7 +84,7 @@ impl Activity<'_> {
             return None;
         }
         let ink = self.ink(p);
-        let dot = el().size(7.0, 7.0).radius(3.5).a11y_hidden();
+        let dot = el().size(7.0, 7.0).radius(1.0).a11y_hidden();
         if !matches!(self, Self::Working { .. }) {
             return Some(dot.fill(ink));
         }
@@ -96,7 +96,7 @@ impl Activity<'_> {
             stops: &[(0.0, 0.48), (0.12, 0.56), (0.38, 0.94), (0.5, 1.0), (0.62, 0.94), (0.88, 0.56), (1.0, 0.48)],
         };
         const DOTS: &[rune::DotCycleDot] =
-            &[rune::DotCycleDot { x: 0.0, y: 0.0, size: 7.0, radius: 3.5, still: 1.0, cycle: Some(PULSE) }];
+            &[rune::DotCycleDot { x: 0.0, y: 0.0, size: 7.0, radius: 1.0, still: 1.0, cycle: Some(PULSE) }];
         Some(dot.dot_cycle(rune::DotCycle { view: 7.0, color: ink, fps: PULSE.fps, dots: DOTS, essential: false }))
     }
 

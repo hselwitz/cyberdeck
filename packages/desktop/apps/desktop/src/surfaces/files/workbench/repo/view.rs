@@ -109,7 +109,7 @@ fn branch(p: &Pal, status: &Status) -> El {
         .radius(5.0)
         .focus_inset(p)
         .hover(p.hover)
-        .child(icon(&icons::BRANCH, 15.0).color(p.accent))
+        .child(icon(&icons::BRANCH, 15.0).color(p.icon_muted))
         .child(
             text(name)
                 .font(LABEL)
@@ -422,7 +422,7 @@ fn entries_view(p: &Pal, entries: &[Entry]) -> El {
                     .child(
                         text(entry.id.chars().take(8).collect::<String>())
                             .font(META)
-                            .color(p.accent),
+                            .color(p.muted),
                     )
                     .child(
                         text(entry.by.clone())
@@ -528,12 +528,12 @@ fn branches(s: &App, p: &Pal, items: &[Branch], status: &Status) -> El {
                         },
                         14.0,
                     )
-                    .color(if active { p.accent } else { p.icon_muted }),
+                    .color(if active { p.action } else { p.icon_muted }),
                 )
                 .child(
                     text(b.name.clone())
                         .font(LABEL)
-                        .color(if active { p.accent } else { p.text })
+                        .color(if active { p.action } else { p.text })
                         .truncate_fade(),
                 );
             rows = rows.child(line.on_press(move |s: &mut App, tx: &mut Tx| {

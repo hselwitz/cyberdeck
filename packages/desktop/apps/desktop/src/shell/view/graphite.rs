@@ -2,17 +2,11 @@
 use super::*;
 use opencode_i18n::t;
 
-const CAPTION: TextStyle = TextStyle::new(10.5, 590.0).lh(16.0).tracking(1.25);
-const META: TextStyle = TextStyle::new(11.5, 450.0).mono().lh(16.0);
+use opencode_ui::style::{CAPTION, TELEMETRY};
 
 // The angled return from the Cyberdeck app icon.
 pub(crate) fn return_bar(p: &Pal) -> El {
-    static BAR: Icon = Icon {
-        name: "deck-return",
-        view: 16.0,
-        body: r#"<path d="M0 10 4 6h12v4Z" fill="currentColor"/>"#,
-    };
-    icon(&BAR, 16.0).color(p.accent).a11y_hidden()
+    icon(&opencode_ui::brand::RETURN_KEY, 16.0).color(p.signal).a11y_hidden()
 }
 
 static HOME: Icon = Icon {
@@ -23,16 +17,16 @@ static HOME: Icon = Icon {
 
 fn tool(p: &Pal, key: &'static str, glyph: &'static Icon, label: &'static str, active: bool) -> El {
     el().key(key).role("button").label_static(label).help(label)
-        .size(29.0, 29.0).radius(6.0).center().focus_inset(p)
+        .size(29.0, 29.0).radius(3.0).center().focus_inset(p)
         .hover_group_focus().hover(p.hover).press(p.pressed)
-        .child(icon(glyph, 16.0).color(if active { p.accent } else { p.icon_muted }).group_color(p.text))
+        .child(icon(glyph, 16.0).color(if active { p.action } else { p.icon_muted }).group_color(p.text))
 }
 
 fn action(p: &Pal, key: &str, glyph: &'static Icon, label: &str) -> El {
     row().key(key).role("button").label(label).focus_inset(p)
-        .center_y().gap(9.0).px(9.0).h(30.0).radius(5.0)
+        .center_y().gap(9.0).px(9.0).h(30.0).radius(3.0)
         .hover_group_focus().hover(p.hover).press(p.pressed)
-        .child(icon(glyph, 15.0).color(p.icon_muted).group_color(p.accent))
+        .child(icon(glyph, 15.0).color(p.icon_muted).group_color(p.action))
         .child(text(label.to_owned()).font(UI).color(p.muted).group_color(p.text).truncate_fade())
 }
 
@@ -62,10 +56,10 @@ pub(super) fn context(s: &App, p: &Pal) -> El {
             None => "Open project".to_owned(),
         })
         .min_w(0.0).h(34.0).px(8.0).gap(8.0).center_y()
-        .radius(6.0).focus_inset(p).hover(p.hover).press(p.pressed)
+        .radius(3.0).focus_inset(p).hover(p.hover).press(p.pressed)
         .child(match dir {
             Some(_) => crate::icons::badge_at(s, p, project, name, 18.0),
-            None => icon(&ic::FOLDER, 17.0).color(p.accent),
+            None => icon(&ic::FOLDER, 17.0).color(p.icon),
         })
         .child(text(name.to_owned()).font(font).color(p.text)
             .min_w(0.0).shrink().truncate_fade())
@@ -83,10 +77,10 @@ pub(super) fn context(s: &App, p: &Pal) -> El {
                 bar = bar.child(el().w(1.0).h(16.0).fill(p.border))
                     .child(row().key("deck-checkout").role("button").label(format!("Switch branch · {branch}"))
                         .help(format!("Switch checkout branch · {root}")).focus_inset(p)
-                        .h(28.0).px(8.0).gap(6.0).center_y().radius(5.0).hover(p.hover).press(p.pressed)
+                        .h(28.0).px(8.0).gap(6.0).center_y().radius(3.0).hover(p.hover).press(p.pressed)
                         .shrink().min_w(0.0).max_w(242.0)
-                        .child(icon(&ic::BRANCH, 14.0).color(p.accent))
-                        .child(text(branch.to_owned()).font(META).color(p.muted).shrink().min_w(0.0).truncate_fade())
+                        .child(icon(&ic::BRANCH, 14.0).color(p.icon_muted))
+                        .child(text(branch.to_owned()).font(TELEMETRY).color(p.muted).shrink().min_w(0.0).truncate_fade())
                         .child(icon(&ic::CHEVRON_DOWN, 12.0).color(p.icon_muted))
                         .on_press(crate::files::workbench::open_branches));
             }
@@ -242,13 +236,13 @@ pub(super) fn run_summary(s: &App, p: &Pal, id: &str) -> Option<El> {
     let label = summary.text.clone();
     let line = row().key("deck-run-summary").center_y().gap(5.0).h(28.0).px(6.0).min_w(0.0).shrink()
         .child(icon(&ic::CHECK, 12.0).color(p.muted))
-        .child(text(label.clone()).font(UI_SMALL).color(p.muted).shrink().min_w(0.0).truncate_fade());
+        .child(text(label.clone()).font(TELEMETRY).color(p.muted).shrink().min_w(0.0).truncate_fade());
     let Some(path) = link else { return Some(line.help(label)); };
     let path = path.to_owned();
     Some(line.role("button").label(format!("{label} · View changes"))
         .help(format!("{label} · Open {path} in Files Changed"))
-        .radius(5.0).focus_inset(p).hover(p.hover).press(p.pressed)
-        .child(text("View changes").font(UI_SMALL).color(p.accent))
+        .radius(3.0).focus_inset(p).hover(p.hover).press(p.pressed)
+        .child(text("View changes").font(UI_SMALL).color(p.action))
         .on_press(move |s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, Some(&path), tx)))
 }
 
@@ -257,5 +251,5 @@ pub(super) fn status(s: &App, p: &Pal, id: &str) -> Option<El> {
     let dot = activity.dot(p)?;
     Some(row().key("deck-status").h(28.0).gap(6.0).center_y().help(activity.label().to_owned())
         .child(dot)
-        .child(text(activity.title()).font(META).color(activity.ink(p))))
+        .child(text(activity.title()).font(TELEMETRY).color(activity.ink(p))))
 }

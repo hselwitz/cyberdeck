@@ -22,9 +22,11 @@ pub(crate) fn fade(t: El, font: TextStyle) -> El {
     t.truncate_fade_width(FADE / font.size)
 }
 
-/// A header's name in `color`; `lead` when an avatar comes before it.
+/// A header's name in `color`, in Cyberdeck's upper-case caption; `lead` when an avatar comes
+/// before it. Renaming edits the name as written, in `LABEL`.
 pub(crate) fn label(name: String, color: Color, lead: bool) -> El {
-    let label = fade(text(name).key("name").font(LABEL).color(color).shrink().min_w(0.0), LABEL).dir(rune::Direction::Auto);
+    let caption = opencode_ui::style::CAPTION;
+    let label = fade(text(name.to_uppercase()).key("name").font(caption).color(color).shrink().min_w(0.0), caption).dir(rune::Direction::Auto);
     if lead { label.ml(4.0) } else { label }
 }
 
