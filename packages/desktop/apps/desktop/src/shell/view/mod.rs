@@ -38,6 +38,7 @@ mod regions;
 mod rhythm_stories;
 mod safe_area;
 mod session;
+mod status_bar;
 mod settings_window;
 pub(crate) mod server_unavailable;
 pub(crate) mod sidebar;
@@ -714,7 +715,8 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     }
     // One unconditional shape whether `window.right` / `window.bottom` hold anything or not: a
     // plugin filling its slot mustn't move `window-main` under a new path and reset scroll views.
-    let window = col().key("window-column").w_full().h_full().child(body).children(bottom.elements).children(touch_bar).pb(foot_clear);
+    // Cyberdeck's status bar runs along the foot, under the sidebar and every panel.
+    let window = col().key("window-column").w_full().h_full().child(body).children(bottom.elements).children(status_bar::bar(s, p)).children(touch_bar).pb(foot_clear);
     // The subagent activity list and its full-window dismiss layer mount on this column,
     // outside the page. It also owns the side and bottom panes, so drops there reach the prompt.
     let window = crate::dropzone::screen(window, covered);

@@ -78,6 +78,21 @@ pub(crate) fn context_snapshot(s: &App, sid: &str, t: Option<&Transcript>) -> Co
     ContextSnapshot { stamp: h.finish(), usage: Some(usage), open }
 }
 
+/// The session's context and spend for the status bar: tokens in context once a step has
+/// measured them (and the share of the model's limit, when known), and what it has cost.
+pub(crate) fn readout(s: &App, sid: &str) -> Option<(Option<(u64, Option<u32>)>, f64)> {
+    if !native_enabled(s, "context") {
+        return None;
+    }
+    let info = s.session_untracked(sid).filter(|info| !info.id.is_empty())?;
+    let usage = context_usage(s, info, None);
+    let tokens = match usage.reading {
+        MeterReading::Measured { total, percent } => Some((total, percent)),
+        MeterReading::Zero | MeterReading::Unmeasured => None,
+    };
+    Some((tokens, usage.cost))
+}
+
 fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> ContextUsage {
     let transcript = t.or_else(|| rune::Tracked::untracked(&s.transcripts).get(info.id.as_str()));
     let lookup = usage_lookup_for(s, info, transcript);

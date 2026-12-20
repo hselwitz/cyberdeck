@@ -281,6 +281,13 @@ pub(super) fn invalidate(s: &mut App) {
     }
 }
 
+/// `dir`'s commits ahead of and behind its upstream, from the Git panel's last status read of it.
+pub(crate) fn tracking(s: &App, dir: &str) -> Option<(usize, usize)> {
+    let repo = &s.kernel.slots.get(&WORK).repo;
+    let status = repo.status.as_ref().filter(|_| repo.dir == dir)?;
+    (!status.upstream.is_empty()).then_some((status.ahead, status.behind))
+}
+
 pub(crate) fn open_branches(s: &mut App, tx: &mut Tx) {
     if !attach(s) {
         return;

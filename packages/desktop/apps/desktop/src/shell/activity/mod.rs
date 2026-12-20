@@ -12,7 +12,7 @@ use opencode_kit::servers::ServerKey;
 use opencode_ui::palette::Pal;
 use rune::{Color, El, Tracked, el};
 
-pub(crate) use center::control;
+pub(crate) use center::{control, toggle};
 #[cfg(feature = "perf-monitor")]
 pub(crate) use detail::estimated_bytes;
 pub(crate) use detail::{disconnected, editing, observe};

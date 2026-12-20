@@ -61,7 +61,7 @@ impl Center {
     }
 }
 
-pub(super) fn toggle(s: &mut App, tx: &mut Tx) {
+pub(crate) fn toggle(s: &mut App, tx: &mut Tx) {
     if matches!(s.kernel.slots.untracked(&CENTER), Center::Open { .. }) {
         return close(s, tx);
     }

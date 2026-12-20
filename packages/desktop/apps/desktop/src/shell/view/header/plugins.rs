@@ -24,7 +24,7 @@ use crate::view::INSTANT;
 
 use super::scoped;
 use context::context_button;
-pub(crate) use context::{ContextSnapshot, context_snapshot};
+pub(crate) use context::{ContextSnapshot, context_snapshot, readout};
 
 /// Slot order of the bundled `context` usage ring trigger in `session.header`.
 const CONTEXT_ORDER: i64 = 10;
