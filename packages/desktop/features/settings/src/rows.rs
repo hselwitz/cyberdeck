@@ -5,7 +5,7 @@ use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Pal, kit};
 use opencode_ui::popup::{MenuButton as _, PopupHost};
 use opencode_ui::widgets;
-use rune::{Color, Direction, El, Shadow, TextStyle, Tx, col, el, icon, row, rule, text};
+use rune::{Color, El, Shadow, TextStyle, Tx, col, el, icon, row, rule, text};
 use rune_kit::Switch;
 use rune_theme_opencode::icons as ic;
 
@@ -156,13 +156,6 @@ pub(crate) fn input_lift(p: &Pal) -> [Shadow; 4] {
         Shadow { y: -0.5, color: Color::WHITE.alpha(0x0f as f32 / 255.0), ..Shadow::default() },
         Shadow::default(),
     ]
-}
-
-pub(crate) fn ui_direction() -> Direction {
-    match opencode_i18n::direction() {
-        opencode_i18n::Direction::Ltr => Direction::Ltr,
-        opencode_i18n::Direction::Rtl => Direction::Rtl,
-    }
 }
 
 #[inline(never)]
