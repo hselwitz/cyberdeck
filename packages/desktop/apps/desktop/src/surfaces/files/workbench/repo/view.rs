@@ -1,0 +1,532 @@
+mod commit;
+use super::super::{LABEL, META, changes, chip, open};
+use super::{
+    Action, App, El, Entry, Page, Pal, Phase, Status, TextEdit, Tx,
+    driver::{Branch, Kind},
+    edit, start, state,
+};
+use opencode_feature_panels::PanelViewCtx;
+use opencode_ui::{focus::FocusExt, panel_chrome};
+use rune::{col, el, icon, row, spacer, text};
+use rune_theme_opencode::icons;
+use session_view::scroller::scroller;
+
+fn command(p: &Pal, key: &str, title: &str, active: bool, action: Action) -> El {
+    chip(p, key, title, active)
+        .on_press(move |s: &mut App, tx: &mut Tx| start(s, action.clone(), tx))
+}
+
+fn band(p: &Pal) -> El {
+    row()
+        .w_full()
+        .h(34.0)
+        .center_y()
+        .gap(3.0)
+        .px(6.0)
+        .fill(p.layer1)
+}
+fn rule(p: &Pal) -> El {
+    el().h(1.0).w_full().fill(p.border_muted)
+}
+fn note(p: &Pal, title: &str) -> El {
+    text(title.to_string())
+        .font(LABEL)
+        .color(p.muted)
+        .wrap()
+        .w_full()
+        .padding(9.0)
+}
+fn list(p: &Pal, key: &str, rows: El) -> El {
+    scroller(key).build::<App>(
+        p,
+        col().w_full().grow(1.0).min_h(0.0),
+        rows.w_full().pb(10.0),
+    )
+}
+
+fn branch(p: &Pal, status: &Status) -> El {
+    let name = if status.branch.is_empty() {
+        format!(
+            "Detached · {}",
+            status.head.chars().take(8).collect::<String>()
+        )
+    } else {
+        status.branch.clone()
+    };
+    let tracking = if status.upstream.is_empty() {
+        "Local".to_string()
+    } else {
+        format!("↑{} ↓{}", status.ahead, status.behind)
+    };
+    row()
+        .key("deck-branch")
+        .role("button")
+        .label(format!("Branches · {name}"))
+        .help(format!(
+            "{name}  ·  {}  ·  {} changed",
+            if status.upstream.is_empty() {
+                "No upstream"
+            } else {
+                &status.upstream
+            },
+            status.changed
+        ))
+        .grow(1.0)
+        .min_w(0.0)
+        .h(27.0)
+        .px(6.0)
+        .center_y()
+        .gap(6.0)
+        .radius(5.0)
+        .focus_inset(p)
+        .hover(p.hover)
+        .child(icon(&icons::BRANCH, 15.0).color(p.accent))
+        .child(
+            text(name)
+                .font(LABEL)
+                .color(p.text)
+                .shrink()
+                .min_w(0.0)
+                .truncate_fade(),
+        )
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(p.icon_muted))
+        .child(spacer())
+        .child(text(tracking).font(META).color(p.muted).truncate_fade())
+}
+
+pub(in super::super) fn compact(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
+    let repo = state(s);
+    if repo.dir != ctx.directory
+        || repo.session != ctx.session_id
+        || ctx.pane != crate::panels::SessionPane::Side
+    {
+        return None;
+    }
+    let status = repo.status.as_ref()?;
+    Some(
+        band(p)
+            .child(branch(p, status).on_press(|s: &mut App, tx: &mut Tx| {
+                open(s, None, tx);
+                start(s, Action::Branches, tx)
+            }))
+            .child(
+                chip(
+                    p,
+                    "deck-git-open",
+                    &format!("Changes  {}", status.changed),
+                    false,
+                )
+                .on_press(|s: &mut App, tx: &mut Tx| open(s, None, tx)),
+            ),
+    )
+}
+
+pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
+    let repo = state(s);
+    let Some(status) = repo
+        .status
+        .as_ref()
+        .filter(|_| repo.dir == dir && repo.session == ctx.session_id)
+    else {
+        return changes::panel(s, p, ctx, dir);
+    };
+    let mut head = band(p)
+        .child(
+            branch(p, status).on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Branches, tx)),
+        )
+        .child(command(p, "deck-fetch", "Fetch", false, Action::Fetch));
+    if !status.upstream.is_empty() {
+        head = head
+            .child(command(p, "deck-pull", "Pull", false, Action::Pull).help("Fast-forward only"));
+    }
+    head = head.child(
+        command(
+            p,
+            "deck-push",
+            if status.upstream.is_empty() {
+                "Publish…"
+            } else {
+                "Push…"
+            },
+            false,
+            Action::Preview,
+        )
+        .help("Review outgoing commits before pushing"),
+    );
+    let mut panel = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(head)
+        .child(rule(p));
+    let busy = matches!(repo.phase,Phase::Running(_,label) if !label.is_empty());
+    if let Phase::Running(_, label) = repo.phase
+        && busy
+    {
+        return panel.child(note(p, label));
+    }
+    let review = matches!(repo.page, Page::Review);
+    let mut tabs = band(p)
+        .child(
+            chip(
+                p,
+                "deck-git-review",
+                &format!("Changes  {}", status.changed),
+                review,
+            )
+            .on_press(|s: &mut App, tx: &mut Tx| {
+                super::review(s);
+                super::refresh(s);
+                start(s, Action::Status, tx);
+            }),
+        )
+        .child(command(
+            p,
+            "deck-history",
+            "History",
+            matches!(repo.page, Page::History { .. }),
+            Action::History(0),
+        ))
+        .child(spacer());
+    tabs = if matches!(repo.page, Page::Compose { .. }) {
+        tabs.child(
+            command(p, "deck-reselect", "Refresh", false, Action::Compose)
+                .help("Rebuild selection from session edits"),
+        )
+    } else {
+        tabs.child(
+            command(p, "deck-compose", "Commit…", true, Action::Compose)
+                .help("Choose changes for a local commit"),
+        )
+    };
+    panel = panel.child(tabs);
+    if let Some(notice) = &repo.notice {
+        let (label, ink) = match notice {
+            Ok(msg) => (msg.clone(), p.success),
+            Err(e) => (e.to_string(), p.warning),
+        };
+        panel = panel.child(
+            row()
+                .w_full()
+                .px(8.0)
+                .center_y()
+                .child(
+                    text(label.clone())
+                        .font(LABEL)
+                        .color(ink)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate_fade()
+                        .help(label),
+                )
+                .child(chip(p, "deck-git-dismiss", "Dismiss", false).on_press(
+                    |s: &mut App, tx: &mut Tx| {
+                        edit(s).notice = None;
+                        tx.instant()
+                    },
+                )),
+        );
+    }
+    let body = match &repo.page {
+        Page::Review => changes::panel(s, p, ctx, dir),
+        Page::Branches(items) => branches(s, p, items, status),
+        Page::History { entries, offset } => {
+            let mut foot = band(p);
+            if *offset > 0 {
+                foot = foot.child(command(
+                    p,
+                    "deck-newer",
+                    "Newer",
+                    false,
+                    Action::History(offset.saturating_sub(50)),
+                ))
+            }
+            foot = foot.child(spacer());
+            if entries.len() == 50 {
+                foot = foot.child(command(
+                    p,
+                    "deck-older",
+                    "Older",
+                    false,
+                    Action::History(offset + 50),
+                ))
+            }
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(list(p, "deck-log", entries_view(p, entries)))
+                .child(foot)
+        }
+        Page::Outgoing(preview, offset) => {
+            let len = preview.commits.len();
+            let target = format!("{}/{}", preview.remote, preview.target);
+            let mut foot = band(p);
+            if *offset > 0 {
+                foot = foot.child(page_button(p, "Previous", offset - 50))
+            }
+            if offset + 50 < len {
+                foot = foot.child(page_button(p, "Next", offset + 50))
+            }
+            foot = foot.child(spacer());
+            if len > 0 || preview.old.is_empty() {
+                foot = foot.child(command(
+                    p,
+                    "deck-send",
+                    if preview.old.is_empty() {
+                        "Publish branch"
+                    } else {
+                        "Push commits"
+                    },
+                    true,
+                    Action::Send(preview.clone()),
+                ))
+            }
+            let heading = if preview.old.is_empty() {
+                format!("New branch · {target} · {len} new commits")
+            } else {
+                format!("{} → {target} · {len} outgoing", status.branch)
+            };
+            col()
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .child(note(p, &heading))
+                .child(list(
+                    p,
+                    "deck-outgoing",
+                    entries_view(p, &preview.commits[*offset..len.min(offset + 50)]),
+                ))
+                .child(foot)
+        }
+        Page::Detail { entry, body, .. } => col()
+            .grow(1.0)
+            .min_h(0.0)
+            .w_full()
+            .child(
+                band(p)
+                    .child(chip(p, "deck-back", "‹ Back", false).on_press(
+                        |s: &mut App, tx: &mut Tx| {
+                            let repo = edit(s);
+                            if let Page::Detail { previous, .. } = std::mem::take(&mut repo.page) {
+                                repo.page = *previous
+                            }
+                            tx.instant()
+                        },
+                    ))
+                    .child(
+                        text(format!("{}  {}", &entry.id[..8], entry.by))
+                            .font(META)
+                            .color(p.muted)
+                            .truncate_fade(),
+                    ),
+            )
+            .child(list(p, "deck-detail", patch(p, body))),
+        Page::Compose { scope, files } => commit::compose(s, p, *scope, files),
+    };
+    panel.child(body)
+}
+
+fn page_button(p: &Pal, label: &str, offset: usize) -> El {
+    chip(p, &format!("deck-{label}"), label, false).on_press(move |s: &mut App, tx: &mut Tx| {
+        if let Page::Outgoing(_, page) = &mut edit(s).page {
+            *page = offset;
+        }
+        tx.scroll_to_instant("deck-outgoing", 0.0, 0.0);
+        tx.instant()
+    })
+}
+
+fn entries_view(p: &Pal, entries: &[Entry]) -> El {
+    if entries.is_empty() {
+        return col().child(note(p, "No commits to show."));
+    }
+    col().px(6.0).children(entries.iter().map(|entry| {
+        let item = entry.clone();
+        col()
+            .key(format!("deck-log-{}", entry.id))
+            .role("button")
+            .label(entry.subject.clone())
+            .help(entry.subject.clone())
+            .w_full()
+            .h(49.0)
+            .pt(6.0)
+            .px(7.0)
+            .radius(5.0)
+            .hover(p.hover)
+            .focus_inset(p)
+            .child(
+                text(entry.subject.clone())
+                    .font(LABEL)
+                    .color(p.text)
+                    .truncate_fade(),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(8.0)
+                    .child(
+                        text(entry.id.chars().take(8).collect::<String>())
+                            .font(META)
+                            .color(p.accent),
+                    )
+                    .child(
+                        text(entry.by.clone())
+                            .font(META)
+                            .color(p.muted)
+                            .min_w(0.0)
+                            .truncate_fade(),
+                    ),
+            )
+            .on_press(move |s: &mut App, tx: &mut Tx| start(s, Action::Show(item.clone()), tx))
+    }))
+}
+
+fn branches(s: &App, p: &Pal, items: &[Branch], status: &Status) -> El {
+    let repo = state(s);
+    let name = repo.query.text.trim().to_string();
+    let query = name.to_lowercase();
+    let field = panel_chrome::filter_field(
+        p,
+        "deck-branch-name",
+        &repo.query,
+        "deck-branch-search",
+        "Find or name a branch",
+        |s: &mut App| &mut edit(s).query,
+        |_, _| {},
+        |s, tx| {
+            edit(s).query = TextEdit::new("");
+            tx.instant()
+        },
+        false,
+        |_, _, _| false,
+    );
+    let mut content = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .pt(7.0)
+        .child(row().w_full().px(8.0).child(field));
+    if !name.is_empty()
+        && !items
+            .iter()
+            .any(|b| b.name == name && b.kind == Kind::Local)
+    {
+        content = content.child(
+            band(p)
+                .child(command(
+                    p,
+                    "deck-create",
+                    "Create & switch",
+                    true,
+                    Action::Switch(Branch {
+                        name,
+                        kind: Kind::New,
+                    }),
+                ))
+                .child(
+                    text(format!("from {}", status.branch))
+                        .font(META)
+                        .color(p.muted)
+                        .truncate_fade(),
+                ),
+        )
+    }
+    let mut rows = col().px(7.0);
+    for kind in [Kind::Local, Kind::Remote] {
+        let mut found = items
+            .iter()
+            .filter(|b| b.kind == kind && b.name.to_lowercase().contains(&query))
+            .peekable();
+        if found.peek().is_none() {
+            continue;
+        }
+        rows = rows.child(note(
+            p,
+            if kind == Kind::Local {
+                "LOCAL"
+            } else {
+                "REMOTE · Switch to track locally"
+            },
+        ));
+        for b in found.by_ref().take(100) {
+            let active = b.name == status.branch && kind == Kind::Local;
+            let item = b.clone();
+            let line = row()
+                .key(format!("deck-ref-{}-{}", kind == Kind::Remote, b.name))
+                .w_full()
+                .h(30.0)
+                .px(8.0)
+                .radius(5.0)
+                .gap(8.0)
+                .center_y()
+                .hover(p.hover)
+                .focus_inset(p)
+                .role("button")
+                .label(b.name.clone())
+                .help(b.name.clone())
+                .child(
+                    icon(
+                        if active {
+                            &icons::CHECK
+                        } else {
+                            &icons::BRANCH
+                        },
+                        14.0,
+                    )
+                    .color(if active { p.accent } else { p.icon_muted }),
+                )
+                .child(
+                    text(b.name.clone())
+                        .font(LABEL)
+                        .color(if active { p.accent } else { p.text })
+                        .truncate_fade(),
+                );
+            rows = rows.child(line.on_press(move |s: &mut App, tx: &mut Tx| {
+                if active {
+                    super::review(s);
+                    tx.instant()
+                } else {
+                    start(s, Action::Switch(item.clone()), tx)
+                }
+            }));
+        }
+        if found.next().is_some() {
+            rows = rows.child(note(p, "Showing 100. Type to narrow the list."))
+        }
+    }
+    content.child(list(p, "deck-branch-list", rows))
+}
+
+fn patch(p: &Pal, body: &str) -> El {
+    let mut lines = body.lines();
+    let mut rows = col()
+        .w_full()
+        .py(3.0)
+        .children(lines.by_ref().take(400).map(|line| {
+            let ink = if line.starts_with('+') {
+                p.success
+            } else if line.starts_with('-') {
+                p.danger
+            } else if line.starts_with("@@") || line.starts_with("diff --git") {
+                p.accent
+            } else {
+                p.muted
+            };
+            text(if line.is_empty() {
+                " ".to_string()
+            } else {
+                line.to_string()
+            })
+            .font(META)
+            .color(ink)
+            .w_full()
+            .px(9.0)
+            .wrap()
+        }));
+    if lines.next().is_some() {
+        rows = rows.child(note(p, "Preview limited to 400 lines."))
+    }
+    rows
+}

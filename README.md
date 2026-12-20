@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Cyberdeck</h1>
-<p align="center"><strong>0.5.0 · Editing and review</strong> &nbsp; / &nbsp; macOS · Apple Silicon</p>
+<p align="center"><strong>0.6.0 · Git in the workbench</strong> &nbsp; / &nbsp; macOS · Apple Silicon</p>
 
 Cyberdeck is a native macOS workspace for developing software with AI agents. Open a repository to explore it immediately, ask an agent to work alongside you, or start a standalone task without choosing a repository.
 
@@ -15,6 +15,8 @@ Cyberdeck is a native macOS workspace for developing software with AI agents. Op
 - **Browse files.** Select **Files** to explore the project tree. Click to preview, double-click to keep a tab open, or use ⌘P to find a file by name.
 - **Search code.** In a local workspace, select **Search**, type a phrase and press Return. Click a match to jump to that line.
 - **Make small edits.** Open a local text file and choose **Edit**. Changes autosave as you type. Undo and redo also update the file on disk.
+- **Work with Git.** Click **±** to open the right workbench. Switch or create branches, browse history, fetch, pull and review outgoing commits before pushing.
+- **Commit a session.** Choose **Commit…** to review preselected changes from the current session. Use **Auto commit**, preview and edit the generated message, or type your own. See [Git in the workbench](CYBERDECK.md#git-in-the-workbench).
 - **Choose how to review.** Click **±** beside Terminal to open **Files Changed**. Use the curved arrow beside an unstaged block to undo that edit. Review defaults to **On demand**. Select **After agent runs** in projects where you want the review tab to open automatically.
 - **Inspect the work.** Expand a tool call, open a file, or run a command in the integrated terminal. Compare edits in a split or unified diff.
 - **Track a run.** Check the active folder, provider, session state, context usage, and reported cost without leaving the workspace.

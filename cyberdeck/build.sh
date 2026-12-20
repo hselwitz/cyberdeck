@@ -9,7 +9,7 @@ if [[ ! -x .cyberdeck/bin/bun ]]; then
   ln -s ../node_modules/.bin/bun .cyberdeck/bin/bun
 fi
 export OPENCODE_RUNE_WINDOW_TITLE=Cyberdeck OPENCODE_RUNE_BUNDLE_ID=dev.cyberdeck.desktop
-export OPENCODE_RUNE_URL_SCHEME=cyberdeck OPENCODE_RUNE_VERSION=0.5.0
+export OPENCODE_RUNE_URL_SCHEME=cyberdeck OPENCODE_RUNE_VERSION=0.6.0
 cli=packages/cli/dist/cli-darwin-arm64/bin/opencode
 if [[ ${1:-} != --desktop-only || ! -x $cli ]]; then
   bun install --frozen-lockfile

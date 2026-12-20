@@ -193,7 +193,10 @@ export const Plugin = {
                 }).pipe(Effect.mapError(toolFailure(`Unable to prepare patch at ${hunk.path}`)))
               }
 
-              const patchFiles = prepared.map((change) => patchFile(change))
+              const patchFiles = prepared.map((change) => {
+                const file = patchFile(change)
+                return { ...file, patch: trimDiff(file.patch) }
+              })
               const targets = prepared.flatMap((change) => [
                 change.target,
                 ...(change.type === "update" && change.moveTarget ? [change.moveTarget] : []),
@@ -320,7 +323,6 @@ function patchFile(change: Prepared, after = change.after): typeof FileDiff.Info
   return {
     ...diff,
     file: target,
-    patch: trimDiff(diff.patch),
   }
 }
 

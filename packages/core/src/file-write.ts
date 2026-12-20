@@ -44,7 +44,7 @@ export interface Interface {
     input: WriteInput,
     context: FileAccess.Invocation,
   ) => Effect.Effect<
-    Written,
+    Written & { readonly diff: FileDiff.Info },
     Environment.NotFound | Environment.WrongKind | Environment.Failed | Permission.Error | SessionErrors.NotFoundError
   >
 }
@@ -92,12 +92,15 @@ const layer = Layer.effect(
       const resolved = yield* target(input.path, context)
       return yield* Effect.gen(function* () {
         const current = yield* FileMutation.readOptionalText(resolved.environment.files, resolved.absolute)
-        yield* authorize(
-          resolved,
-          context,
-          fileDiff(resolved.resource, current?.text ?? "", Bom.split(input.content).text, current ? "modified" : "added"),
-        )
-        return yield* commit(resolved, input.content)
+        const before = current?.text ?? ""
+        const status = current ? "modified" : "added"
+        const diff = fileDiff(resolved.resource, before, Bom.split(input.content).text, status)
+        yield* authorize(resolved, context, diff)
+        const result: Written = yield* commit(resolved, input.content)
+        return {
+          ...result,
+          diff: result.formatted === undefined ? diff : fileDiff(resolved.resource, before, result.formatted, status),
+        }
       }).pipe(fileMutation.withLock([resolved]))
     })
 

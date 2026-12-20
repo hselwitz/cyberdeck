@@ -127,6 +127,7 @@ describe("WriteTool", () => {
             status: "completed",
             output: "Created file successfully: src/new.txt",
             content: [{ type: "text", text: "Created file successfully: src/new.txt" }],
+            metadata: fixture.assertions[0]?.metadata,
           })
           expect(yield* Effect.promise(() => fs.readFile(path.join(tmp.path, "src", "new.txt"), "utf8"))).toBe(
             "created",
@@ -166,6 +167,7 @@ describe("WriteTool", () => {
         Effect.gen(function* () {
           expect(yield* executeTool(registry, call({ path: "formatted.txt", content: "format me" }))).toMatchObject({
             status: "completed",
+            metadata: { files: [{ file: "formatted.txt", patch: expect.stringContaining("+FORMAT ME") }] },
           })
           expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("FORMAT ME")
         }),
@@ -188,6 +190,7 @@ describe("WriteTool", () => {
               status: "completed",
               output: "Wrote file successfully: existing.txt",
               content: [{ type: "text", text: "Wrote file successfully: existing.txt" }],
+              metadata: fixture.assertions[0]?.metadata,
             })
             expect(fixture.assertions[0]?.metadata).toMatchObject({
               files: [

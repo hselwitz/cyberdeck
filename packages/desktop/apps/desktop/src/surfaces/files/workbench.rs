@@ -3,6 +3,7 @@ mod changes;
 mod disk;
 mod git;
 mod panel;
+mod repo;
 pub(crate) use changes::decorate;
 pub(crate) use panel::render;
 
@@ -27,6 +28,7 @@ struct File {
 
 #[derive(Default)]
 pub(crate) struct Work {
+    repo: repo::Repository,
     automatic: BTreeSet<String>,
     running: Option<String>,
     operation: changes::Operation,
@@ -86,11 +88,12 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
     let active = s.active_session_id().filter(|id| s.busy(id));
     let state = s.kernel.slots.untracked(&WORK);
     if active == state.running.as_deref() {
-        return false;
+        return repo::poll(s, tx, false);
     }
     let done = state.running.is_some() && state.running.as_deref() == s.active_session_id();
     let active = active.map(str::to_owned);
     s.kernel.slots.get_mut(&WORK).running = active;
+    repo::poll(s, tx, done);
     if done && let Some(dir) = local(s) {
         let visible = s.active_file_tab().and_then(|(sid, path)| {
             let path = path.filter(|p| !super::data::is_outside(p))?;
@@ -138,6 +141,7 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn open(s: &mut App, path: Option<&str>, tx: &mut Tx) {
+    repo::review(s);
     if let Some(id) = s.workspace_id().map(str::to_owned) {
         s.open_review_for_session(
             &id,
@@ -239,6 +243,7 @@ fn edited(s: &mut App, file: &File, tx: &mut Tx) {
     if local(s) != Some(&file.dir) {
         return;
     }
+    let session = s.active_session_id().map(str::to_owned);
     let d = doc(s, file);
     let Some(edit) = &mut d.edit else { return };
     if edit.paused {
@@ -254,6 +259,9 @@ fn edited(s: &mut App, file: &File, tx: &mut Tx) {
     }
     match file.replace(Some(&edit.expected), &next, false) {
         Ok(()) => {
+            if let Some(session) = session {
+                repo::record(&session, file, &edit.expected, &next);
+            }
             edit.expected = next;
             d.error = None;
         }

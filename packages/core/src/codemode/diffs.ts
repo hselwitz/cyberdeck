@@ -116,12 +116,10 @@ const decodeFile = Schema.decodeUnknownOption(ChangedFile)
 const decodeWrite = Schema.decodeUnknownOption(Schema.Struct({ path: Schema.String, content: Schema.String }))
 
 /**
- * The changes an inner call made, from its own result. Edit and patch return each file's diff in `metadata.files`.
- * Write returns none, so its change comes from what it was asked to write: a created file's lines are its content;
- * an overwrite's counts aren't known without reading the file.
+ * Prefer the actual post-format diff. Older write tools only return a status line.
  */
 export const changes = (tool: string, input: unknown, result: Result): ReadonlyArray<File> => {
-  if (tool === "edit" || tool === "patch")
+  if (tool === "edit" || tool === "patch" || (tool === "write" && result.metadata))
     return Option.match(decodeFiles(result.metadata), {
       onNone: () => [],
       onSome: ({ files }) =>

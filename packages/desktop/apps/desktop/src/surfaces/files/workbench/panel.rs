@@ -8,7 +8,7 @@ use rune::el;
 pub(crate) fn render(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
     let dir = local(s)?;
     if ctx.plugin == "review" && !ctx.mobile && s.workspace_id() == Some(ctx.session_id) {
-        return Some(super::changes::panel(s, p, ctx, dir));
+        return Some(super::repo::panel(s, p, ctx, dir));
     }
     if ctx.directory != dir || ctx.mobile || ctx.plugin != "file" {
         return None;
@@ -79,6 +79,7 @@ pub(crate) fn render(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
+        .children(super::repo::compact(s, p, ctx))
         .child(bar)
         .child(el().w_full().h(1.0).fill(p.border_muted));
     if let Some(error) = &d.error {

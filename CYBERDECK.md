@@ -1,4 +1,4 @@
-# Cyberdeck 0.5 · Editing and review
+# Cyberdeck 0.6 · Git in the workbench
 
 Native Apple Silicon development build, based on [OpenCode v2.6.4](https://github.com/anomalyco/opencode/releases/tag/v2.6.4) at `a448ad5c1c124f63b3395a2099a9f19269282247`. See [architecture and extension points](cyberdeck/architecture.md).
 
@@ -22,6 +22,18 @@ Click **±** beside Terminal to open **Files Changed**, even before sending a pr
 - Click the curved arrow to the left of a changed block to undo just that block immediately. **Redo** in the footer restores the last edit if the file still matches. **Done** clears that option. Restoring a deleted file does not offer Redo.
 - **Edit** opens the file on disk. **Refresh** reloads a stale review. **Revert file** asks before restoring all unstaged text in the selected file, including manual changes. Staged changes stay in the Git index. New files are never deleted by these controls.
 - Undo supports local tracked text files. Branch and conversation comparisons remain read-only. An edit that overlaps staged work or no longer matches the working tree must be reviewed in Git.
+
+## Git in the workbench
+
+Open **±** beside Terminal or **Changes** above a file in the right workbench. The branch name shows the current checkout. The arrows count commits ahead of and behind its last fetched upstream. **Fetch** updates the remote information.
+
+- Click the branch name to search local and remote branches. Select a remote branch to track it locally. Type a new name and choose **Create & switch** to keep the current edits on a new branch. Switching to another existing branch requires a clean checkout.
+- Open **History** to browse commits in groups of 50. Click a commit to read its message, file summary and patch. A long patch preview shows its first 400 lines.
+- Choose **Commit…**. **This session** checks matching uncommitted blocks from completed tool edits and the session's built-in editor saves across the conversation. Expand a file to review or toggle individual blocks. **All changes** reveals other edits without checking them. Returning to **This session** removes outside selections. Before the first prompt, use **All changes** and select what to commit.
+- Leave the subject blank and choose **Auto commit** to generate it and commit locally. **Preview** generates an editable subject first. Both send selected paths and patch text (up to about 32 KB) to the selected model through the local service. Type your own message to skip generation. If generation fails, review the local suggestion and click **Commit** to proceed.
+- **Pull** allows a fast-forward on a clean checkout. **Push…** checks the remote and shows the branch's outgoing commits from every session. Open any commit to inspect it. **Push commits** confirms the operation. For a new branch, **Publish…** previews the destination and commits new to that remote. Publishing prefers origin, otherwise the sole remote.
+
+Cyberdeck leaves unrelated staged changes in place. Overlapping staged edits can block a commit. Shell edits, missing or incomplete tool records, and edits that cannot be matched exactly may need manual selection. Check **All changes** for excluded work. After changing files elsewhere, use **Refresh** to recalculate the selection. Use Terminal or the agent for conflicts, binary files, symlinks, mode changes, or large diffs beyond the 8 MiB read limit.
 
 ## Graphite workspace
 
