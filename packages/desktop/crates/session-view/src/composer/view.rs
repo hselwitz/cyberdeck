@@ -68,7 +68,9 @@ fn submit_button_face(p: &Pal, stop: bool, shell: bool, live: bool) -> El {
         glyph
             .color(submit_ink(p, composer_fill(p), live))
             .transition(stop_glyph_swap()),
-    );
+    )
+    // The key's top-left corner is cut at 45°, over its outer ring, as the composer's is.
+    .child(opencode_ui::chassis::chamfer(composer_fill(p), None, 1.0));
     // Official `<Tooltip placement="top" inactive={!stopping && disabled}>` and
     // `tabIndex={mode === "normal" ? undefined : -1}` (`editor.tsx:1546-1569`).
     if live {
@@ -571,7 +573,9 @@ fn composer_build<S: ComposerHost>(
         s.composer_set_hovered(inside);
     });
     let fade = held.is_some() || prompt_multiline(s.composer_edit(), scope, min_editor_h);
-    match face {
+    // The card's top-left corner is cut at 45°, as Cyberdeck's mark is; a bare face has no card.
+    let cut = (face.is_none() || !s.composer_face_bare()).then(|| opencode_ui::chassis::chamfer(p.bg_base, Some(p.border), 0.0));
+    let composed = match face {
         Some(face) => box_el.children(face),
         None => {
             let pad = make_pad(s, p, scope);
@@ -608,5 +612,6 @@ fn composer_build<S: ComposerHost>(
                 },
             )
         }
-    }
+    };
+    composed.children(cut)
 }

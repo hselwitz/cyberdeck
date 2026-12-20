@@ -520,7 +520,7 @@ pub fn stop_from_click<S: ComposerHost>(s: &mut S, surface: u64, tx: &mut Tx) {
 /// lay `--submit-hover` and `overlay-contrast-pressed` over it. Without anything to send it
 /// is disabled: the same button at 40% (`submit.css:74-80`), with no hover.
 pub fn submit_button(p: &Pal, live: bool) -> El {
-    submit_surface(el().key("submit").role("button").size(28.0, 28.0).radius(3.0).center(), p, live)
+    submit_surface(el().key("submit").role("button").size(28.0, 28.0).corners([0.0, 3.0, 3.0, 3.0]).center(), p, live)
 }
 
 /// Foreground ink for [`submit_button`] / [`submit_surface`] against `surface`: blends to 40%

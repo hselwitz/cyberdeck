@@ -642,11 +642,13 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
         }
     };
     let deny = answer("perm-deny", t!("ui.permission.deny"), Variant::Neutral, "reject");
+    // The approving key's top-left corner is cut at 45°, over its ring, as the send key's is.
+    let cut = || opencode_ui::chassis::chamfer(opencode_ui::style::composer_fill(p), None, 1.0);
     let approve = if !can_save {
         let label = if automation.is_some() { t!("rune.permission.allowAutomation") } else { t!("ui.permission.allowOnce") };
-        answer("perm-once", label, Variant::Submit, "once")
+        answer("perm-once", label, Variant::Submit, "once").child(cut())
     } else {
-        let main = answer("perm-always", t!("ui.permission.allowAlways"), Variant::Submit, "always");
+        let main = answer("perm-always", t!("ui.permission.allowAlways"), Variant::Submit, "always").child(cut());
         let arrow = el().size(28.0, 28.0).center().role("button").label_static(t!("rune.permission.options"))
             .fill(p.q.submit)
             .child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.q.submit_text));

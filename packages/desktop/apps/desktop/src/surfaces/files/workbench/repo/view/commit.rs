@@ -295,7 +295,10 @@ pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope, step: Stag
             .child(spacer());
         if count > 0 {
             foot = foot.child(
+                // Cut at 45° over the band's `layer1`, as the composer's send key is.
                 primary(p, "deck-prepare", "Prepare commit…")
+                    .corners([0.0, 6.0, 6.0, 6.0])
+                    .child(opencode_ui::chassis::chamfer(p.layer1, None, 0.0))
                     .on_press(|s: &mut App, tx: &mut Tx| stage(s, Stage::Message, tx)),
             );
         }
