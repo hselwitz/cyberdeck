@@ -69,10 +69,11 @@ fn agents(s: &App, p: &Pal) -> El {
 
 /// The open session's tokens in context and its spend, once it has any.
 fn meters(s: &App, p: &Pal) -> Vec<El> {
-    let Some((tokens, cost)) = s.active_session_id().and_then(|id| super::header::plugins::readout(s, id)) else {
+    let Some(readout) = s.active_session_id().and_then(|id| super::header::plugins::readout(s, id)) else {
         return Vec::new();
     };
-    let ctx = tokens.map(|(total, percent)| {
+    let cost = readout.cost;
+    let ctx = readout.tokens.map(|(total, percent)| {
         let size = if total >= 10_000 { format!("{}k", total / 1000) } else if total >= 1000 { format!("{:.1}k", total as f64 / 1000.0) } else { total.to_string() };
         let share = percent.map(|pc| format!(" · {pc}%")).unwrap_or_default();
         text(format!("CTX {size}{share}")).font(TELEMETRY).color(p.muted)

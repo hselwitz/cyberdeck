@@ -328,7 +328,7 @@ fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
                 )
                 .child(text(title).font(UI_MED).color(p.text).truncate_fade())
                 .children((activity != Activity::Completed || summary.is_some()).then(|| {
-                    let trace = super::trace(s, crate::servers::runtime::active(s), &id_for_trace)
+                    let trace = super::trace(s, crate::servers::runtime::active(s), id_for_trace)
                         .and_then(|trace| super::trace_view(p, &trace, activity.live()));
                     row().w_full().center_y().gap(8.0)
                         .child(text(detail.to_owned())

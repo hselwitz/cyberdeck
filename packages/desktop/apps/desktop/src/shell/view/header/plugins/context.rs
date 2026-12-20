@@ -78,9 +78,16 @@ pub(crate) fn context_snapshot(s: &App, sid: &str, t: Option<&Transcript>) -> Co
     ContextSnapshot { stamp: h.finish(), usage: Some(usage), open }
 }
 
-/// The session's context and spend for the status bar: tokens in context once a step has
-/// measured them (and the share of the model's limit, when known), and what it has cost.
-pub(crate) fn readout(s: &App, sid: &str) -> Option<(Option<(u64, Option<u32>)>, f64)> {
+/// The session's context and spend, for the status bar.
+pub(crate) struct Readout {
+    /// Tokens in context once a step has measured them, and the share of the model's limit
+    /// when it's known.
+    pub(crate) tokens: Option<(u64, Option<u32>)>,
+    /// What the session has cost.
+    pub(crate) cost: f64,
+}
+
+pub(crate) fn readout(s: &App, sid: &str) -> Option<Readout> {
     if !native_enabled(s, "context") {
         return None;
     }
@@ -90,7 +97,7 @@ pub(crate) fn readout(s: &App, sid: &str) -> Option<(Option<(u64, Option<u32>)>,
         MeterReading::Measured { total, percent } => Some((total, percent)),
         MeterReading::Zero | MeterReading::Unmeasured => None,
     };
-    Some((tokens, usage.cost))
+    Some(Readout { tokens, cost: usage.cost })
 }
 
 fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> ContextUsage {

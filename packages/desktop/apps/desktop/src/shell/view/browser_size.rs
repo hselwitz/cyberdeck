@@ -8,8 +8,10 @@ pub(super) fn observe(s: &mut App, w: f32, h: f32) -> bool {
         return false;
     }
     const CAP: usize = 32;
+    /// `((Tracked::id, host_ptr), (width bits, height bits))`.
+    type Seen = ((u64, usize), (u32, u32));
     thread_local! {
-        static LAST: std::cell::RefCell<Vec<((u64, usize), (u32, u32))>> = const { std::cell::RefCell::new(Vec::new()) };
+        static LAST: std::cell::RefCell<Vec<Seen>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let key = {
         let b = rune::Tracked::untracked(&s.workspace_panes.browser);
