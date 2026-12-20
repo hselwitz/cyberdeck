@@ -209,6 +209,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             let before = crate::plugin_host::composer_before_slots(s, p, true);
             (!before.is_empty()).then(|| col().key("plugin-composer-before").w_full().mt(16.0).mb(-20.0).gap(6.0).children(before))
         })
+        .children((panel_h > 510.0 && width > 450.0 && !missing && !egg).then(|| super::graphite::readout(s, p).mt(24.0)))
         .child(wrap)
         .children((panel_h > 510.0 && width > 390.0 && !missing && !egg).then(|| super::graphite::start(s, p, panel_h)))
         .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)));
@@ -222,7 +223,8 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         .transition(rune::Transition::none())
         .grow(1.0)
         .w_full()
-        .children(crate::speech::listening(s).then(draft_heading));
+        .children(crate::speech::listening(s).then(draft_heading))
+        .children((!egg).then(|| super::graphite::grid(p)));
     #[cfg(not(target_arch = "wasm32"))]
     let root = root.children(crate::egg::view::under(s).into_iter().flatten());
     let root = root

@@ -288,6 +288,12 @@ pub(crate) fn tracking(s: &App, dir: &str) -> Option<(usize, usize)> {
     (!status.upstream.is_empty()).then_some((status.ahead, status.behind))
 }
 
+/// How many files differ in `dir`'s working tree, from the Git panel's last status read of it.
+pub(crate) fn changed(s: &App, dir: &str) -> Option<usize> {
+    let repo = &s.kernel.slots.get(&WORK).repo;
+    repo.status.as_ref().filter(|_| repo.dir == dir).map(|status| status.changed)
+}
+
 pub(crate) fn open_branches(s: &mut App, tx: &mut Tx) {
     if !attach(s) {
         return;

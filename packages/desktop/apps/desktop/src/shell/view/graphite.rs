@@ -228,6 +228,75 @@ pub(super) fn heading(s: &App, p: &Pal, width: f32) -> El {
         .child(text(title).font(TextStyle::new(22.0, 590.0).lh(32.0).tracking(-0.4)).color(p.text))
 }
 
+/// The new-session page's readout: where the session will start, as a row of labelled cells
+/// (project, branch, uncommitted changes, sessions), above the composer.
+pub(super) fn readout(s: &App, p: &Pal) -> El {
+    let dir = s.draft_dir();
+    let server = crate::servers::runtime::active(s);
+    let general = opencode_kit::path::is_scratch(dir);
+    let project = match crate::shell::navigation::scope::project(s, dir) {
+        _ if general => "Standalone".to_owned(),
+        Some(project) if !project.name.is_empty() => project.name.clone(),
+        _ => opencode_kit::path::basename(dir).to_owned(),
+    };
+    let branches = &s.sidebar_inbox.branches;
+    let branch = (!general).then(|| branches.get(server, dir).or_else(|| branches.is_detached(server, dir).then_some("detached"))).flatten();
+    let tracking = branch.and(crate::files::workbench::tracking(s, dir));
+    let changed = branch.and(crate::files::workbench::changed(s, dir));
+    let here = |info: &SessionInfo| info.directory.as_str() == dir || (general && opencode_kit::path::is_scratch(&info.directory));
+    let sessions = s.sessions.iter().filter(|info| info.parent.is_none() && !info.is_archived() && here(info)).count();
+    let live = s.marks_snapshot().live_roots()
+        .filter(|(id, _)| s.session_untracked(id).is_some_and(here))
+        .count();
+    let cell = |caption: &'static str, value: El, last: bool| {
+        col().w(0.0).grow(1.0).min_w(0.0).px(12.0).py(9.0).gap(3.0)
+            .border_sides([0.0, if last { 0.0 } else { 1.0 }, 0.0, 0.0], p.border_muted)
+            .child(text(caption.to_uppercase()).font(CAPTION).color(p.faint))
+            .child(value)
+    };
+    let value = |label: String, aside: Option<String>| {
+        row().w_full().min_w(0.0).gap(6.0).center_y()
+            .child(text(label).font(TELEMETRY).color(p.text).shrink().min_w(0.0).truncate_fade())
+            .children(aside.map(|aside| text(aside).font(TELEMETRY).color(p.faint)))
+    };
+    let mut cells = vec![(t!("rune.ready.project"), value(project, None))];
+    if let Some(branch) = branch {
+        cells.push((t!("rune.ready.branch"), value(branch.to_owned(), tracking.map(|(ahead, behind)| format!("↑{ahead} ↓{behind}")))));
+    }
+    if let Some(changed) = changed {
+        cells.push((t!("rune.ready.changes"), value(if changed == 0 { "clean".to_owned() } else { changed.to_string() }, None)));
+    }
+    cells.push((t!("rune.ready.sessions"), value(sessions.to_string(), (live > 0).then(|| format!("{live} live")))));
+    let last = cells.len() - 1;
+    col().key("deck-readout").w_full().mb(-8.0).fill(p.bg_base).border(1.0, p.border_muted).a11y_hidden()
+        .child(row().w_full().h(24.0).px(12.0).center_y()
+            .border_sides([0.0, 0.0, 1.0, 0.0], p.border_muted)
+            .child(text(t!("rune.ready.title").to_uppercase()).font(CAPTION).color(p.faint)))
+        .child(row().w_full().children(cells.into_iter().enumerate()
+            .map(|(idx, (caption, value))| cell(caption, value, idx == last))))
+}
+
+thread_local! {
+    /// One 16 pt cell of the ready grid at 2×: a 2 px dot in its top-left corner, alpha only.
+    static GRID: rune::Pixels = {
+        let mut rgba = vec![0u8; 32 * 32 * 4];
+        for (x, y) in [(0usize, 0usize), (1, 0), (0, 1), (1, 1)] {
+            rgba[(y * 32 + x) * 4..][..4].copy_from_slice(&[255, 255, 255, 255]);
+        }
+        rune::Pixels::from_rgba(32, 32, rgba)
+    };
+}
+
+/// The new-session page's faint dot grid, behind everything on it.
+pub(super) fn grid(p: &Pal) -> El {
+    GRID.with(|tile| {
+        el().key("deck-grid").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .pixels_tile(tile, [16.0, 16.0])
+            .pixels_tint(p.text.alpha(if p.dark { 0.10 } else { 0.09 }))
+            .inert().a11y_hidden()
+    })
+}
+
 pub(super) fn run_summary(s: &App, p: &Pal, id: &str) -> Option<El> {
     if s.active_session_id() != Some(id) || s.busy(id) { return None; }
     let info = s.session_untracked(id)?;
