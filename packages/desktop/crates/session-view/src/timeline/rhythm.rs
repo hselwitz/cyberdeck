@@ -413,7 +413,7 @@ fn starts_reply(row: &RowContent) -> bool {
 fn prompt_lead(key: &str) -> RowSpec {
     RowSpec {
         key: format!("gap-reply-{key}"),
-        content: RowContent::Gap { height: PROMPT_LEAD, divider: None },
+        content: RowContent::Gap { height: PROMPT_LEAD, reply: true, divider: None },
         streaming: false,
     }
 }
@@ -457,7 +457,7 @@ pub(super) fn insert_gaps(t: &Transcript, has_above: bool, out: &mut Vec<RowSpec
         if let Some(height) = initial {
             out.push(RowSpec {
                 key: format!("gap-{}", row.key),
-                content: RowContent::Gap { height, divider: None },
+                content: RowContent::Gap { height, reply: false, divider: None },
                 streaming: false,
             });
         }

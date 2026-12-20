@@ -309,7 +309,7 @@ fn nav_region_inputs(s: &dyn SettingsHost, p: &Pal, width: f32, height: f32) -> 
 fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height: f32) -> El {
     let is_project = matches!(s.settings_pages().page, Page::Project(..));
     let show_back = is_project || !s.is_settings_window();
-    let header = show_back.then(|| back_button::<H>(p, is_project).mb(28.0));
+    let header = show_back.then(|| back_button::<H>(p, is_project));
     if let Page::Project(dir, _) = &s.settings_pages().page {
         let dir = dir.clone();
         let tabs = pages::project::Tab::ALL
@@ -321,12 +321,15 @@ fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height
             .key("settings-nav")
             .w(width)
             .gap(16.0)
-            .children(header)
+            .children(header.map(|back| back.mb(28.0)))
             .child(col().key("settings-nav-groups").w_full().child(tabs));
     }
-    let has_header = header.is_some();
-    let nav = col().key("settings-nav").w(width).gap(16.0).children(header);
-    let header_h = if has_header { 28.0 + 28.0 + 16.0 } else { 0.0 };
+    let header = match header {
+        Some(back) => row().w_full().center_y().child(back).child(rune::spacer()).child(opencode_ui::brand::mark(p, 16.0)),
+        None => opencode_ui::brand::wordmark(p, 14.0).pl(6.0).h(28.0),
+    };
+    let nav = col().key("settings-nav").w(width).gap(16.0).child(header);
+    let header_h = 28.0 + 16.0;
     let room = |gap: f32| if height > 0.0 { (height - 50.0 - 48.0 - header_h - 28.0 - gap).max(120.0) } else { 480.0 };
     let field = col().key("settings-search-list").w_full().child(search::field(s, p, false));
     if search::active(s) {
@@ -335,7 +338,7 @@ fn nav<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, width: f32, height
     let nav = nav.child(field);
     let room = room(16.0);
     let groups = groups(s);
-    let content_h: f32 = groups.iter().map(|g| g.len() as f32 * 28.0 + g.len().saturating_sub(1) as f32 * 4.0).sum::<f32>()
+    let content_h: f32 = groups.iter().map(|g| g.len() as f32 * 32.0 + g.len().saturating_sub(1) as f32 * 4.0).sum::<f32>()
         + groups.len().saturating_sub(1) as f32 * 16.0;
     let gutter = if content_h > room + 0.5 { 8.0 } else { 0.0 };
     let mut list = col().key("settings-nav-list").role("tablist").focus_group().w_full().pr(gutter).gap(16.0);
@@ -390,22 +393,23 @@ fn nav_item<H: SettingsHost + 'static>(s: &H, p: &Pal, page: &Page) -> El {
             ""
         })
         .w_full()
-        .h(28.0)
-        .px(6.0)
+        .h(32.0)
+        .px(8.0)
+        .checked(on)
         // `tabs-v2-trigger`'s gap is 8 (opencode#65998; measured next to official).
         .gap(8.0)
         .center_y()
         .radius(6.0)
         .focus_inset(p)
-        .fill(if on { p.layer3 } else { Color::TRANSPARENT })
+        .fill(if on { p.layer2 } else { Color::TRANSPARENT })
         // Under the pointer a row that isn't the open page takes `bg-layer-01` and the base ink,
         // over 120 ms (`transition: background-color, color 120ms ease-in-out`).
-        .hover(if on { p.layer3 } else { p.layer1 })
+        .hover(if on { p.layer2 } else { p.layer1 })
         .hover_group()
         .hover_motion(NAV_FADE, NAV_FADE)
         .on_press(move |s: &mut H, tx: &mut Tx| press_nav_item(s, &to, tx))
         .on_drag(move |s: &mut H, d: &mut Drag, tx: &mut Tx| drag_nav_item(s, &pressed, d, tx))
-        .child(icon(glyph(s, page), 16.0).color(ink).group_color(p.text))
+        .child(icon(glyph(s, page), 16.0).color(if on { p.accent } else { ink }).group_color(p.text))
         .child(text(label).font(TAB).color(ink).group_color(p.text).truncate())
 }
 

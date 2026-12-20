@@ -47,6 +47,8 @@ pub fn view<H: ProjectSwitcherHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> [El
     // opencode#66096).
     let leading = if !matches!(open.mode, StepMode::Projects) && !open.history.is_empty() {
         search_back_shell(p).on_press(|s: &mut H, tx: &mut Tx| super::back(s, tx))
+    } else if matches!(open.mode, StepMode::Projects) {
+        opencode_ui::brand::mark(p, 16.0)
     } else {
         dlg::compact_search_icon(p)
     };
