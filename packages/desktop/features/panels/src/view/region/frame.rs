@@ -3,7 +3,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
-use opencode_ui::palette::{Elevate as _, Pal};
+use opencode_ui::palette::Pal;
 use rune::{Anim, Curve, Easing, El, col, el};
 
 use super::super::{SIDE_SPRING, toggle_in_strip, toggle_in_strip_when_open};
@@ -55,8 +55,8 @@ const OPEN_FADE: Anim = Anim::new(Curve::tween(
 ));
 /// How far the open side card's elevation shows past the side region's start edge.
 const SIDE_BLEED: f32 = 4.0;
-/// Corner radius of the raised side card and its fade scrim.
-const CARD_RADIUS: f32 = 10.0;
+/// Corner radius of the side card and its fade scrim: square, flush in Cyberdeck's chassis.
+const CARD_RADIUS: f32 = 0.0;
 
 pub(super) struct SideFramePrep {
     pub on_session: bool,
@@ -125,7 +125,7 @@ pub(super) fn prepare_side_frame(
         SlotPhase::Resting(_) => follow_sidebar,
         SlotPhase::Dragging => false,
     };
-    let col_bottom = 8.0 + chrome.foot;
+    let col_bottom = chrome.foot;
     let top = chrome.top;
     let layer_top = if scale > 0.0 {
         ((main_top * scale + 0.5).floor() + ((top - main_top) * scale + 0.5).floor()) / scale
@@ -459,7 +459,8 @@ pub(super) fn finish_side_region(
         column = column.live_width(&side.live_size.side_w);
     }
     if let Some(card) = card {
-        column = column.child(card);
+        // Along the top and toward the chat, over the card's body.
+        column = column.child(card).child(opencode_ui::chassis::seams(p, [1.0, 0.0, 0.0, 1.0]));
     }
     column = column.child(
         el().key("side-dim")
@@ -581,11 +582,10 @@ pub(super) fn finish_story_card(
 
 #[inline(never)]
 fn card_frame(p: &Pal) -> El {
+    // Its seams are drawn over it by `finish_side_region`, as its body would cover a border.
     col()
         .w_full()
-        .radius(CARD_RADIUS)
         .fill(p.bg_base)
-        .elevate(p.raised)
 }
 
 pub(super) fn side_bottom_corners(

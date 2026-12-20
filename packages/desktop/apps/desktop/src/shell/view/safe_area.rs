@@ -95,12 +95,14 @@ impl Insets {
                         && crate::session_state::view(s, id) == crate::session_state::View::Session
             );
         let panel_inset_x = if narrow_bleed_x { 0.0 } else { inset };
+        // Cyberdeck's wide panels reach the window's foot; a narrow window keeps Desktop's 8 pt.
+        let gap = if chrome.narrow { 8.0 } else { 0.0 };
         let panel_mb = if narrow_bleed_x {
             0.0
         } else if chrome.bottom {
-            8.0 + chrome.foot()
+            gap + chrome.foot()
         } else {
-            (8.0 - self.bar_inset_b).max(0.0)
+            (gap - self.bar_inset_b).max(0.0)
         };
         let panel_pb = if !panel_bleed_bottom {
             0.0

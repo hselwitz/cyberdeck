@@ -336,6 +336,15 @@ fn assemble_tab_bar(
         48.0
     };
     let pad_x = if compact { 8.0 } else { 12.0 };
+    // Cyberdeck labels each panel at its top-left, as a rack's modules are: the workbench once,
+    // on its top pane.
+    let caption = (!compact && slug == SessionPane::Side.name()).then(|| {
+        rune::text(opencode_i18n::t!("rune.session.panel.workbench").to_uppercase())
+            .key(format!("panel-caption-{slug}"))
+            .font(opencode_ui::style::CAPTION)
+            .color(p.faint)
+            .a11y_hidden()
+    });
     row()
         .w_full()
         .h(bar_h)
@@ -346,6 +355,7 @@ fn assemble_tab_bar(
         .gap(if compact { 4.0 } else { 8.0 })
         .center_y()
         .window_drag()
+        .children(caption)
         .child(strip)
         .children(end_slots)
         .children(trailing)
