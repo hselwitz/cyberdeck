@@ -82,19 +82,6 @@ pub struct DeepLinks {
     confirm: DeepLinkConfirm,
     /// Accepted folder links and received session links waiting for readiness, oldest first.
     waiting: Vec<DeepLink>,
-    /// A `new-session` link's prompt, until the session it opened shows its composer.
-    prompt: Option<Pending>,
-}
-
-/// A `new-session` link's prompt on its way to the session the link opens.
-#[derive(Clone, Debug, PartialEq)]
-struct Pending {
-    dir: String,
-    prompt: String,
-    /// When the link opened its project (`App::clock`).
-    at: f64,
-    /// The session on screen when it did: never the one the link opens, even in the same folder.
-    before: Option<String>,
 }
 
 pub enum DeepLinkEvent {
@@ -109,14 +96,14 @@ pub enum DeepLinkEvent {
 pub enum DeepLinkEffect {
     /// The window comes forward, as Desktop's `window.focus` command.
     Focus,
-    /// Opens `dir` as a project with a new session on `server`, `prompt` typed into it.
+    /// Opens `dir` as a project with a draft on `server`, `prompt` typed into it.
     Open { server: ServerId, dir: String, prompt: Option<String> },
     /// Looks up `session_id` on the app's own server first, then listed servers, and opens it.
     OpenSession { session_id: String },
 }
 
 impl DeepLinks {
-    /// Approximate heap bytes owned by queued/asking deep links and pending prompt handoffs.
+    /// Approximate heap bytes owned by queued/asking deep links.
     #[cfg(feature = "perf-monitor")]
     pub(crate) fn estimated_bytes(&self) -> usize {
         let queued_bytes = |q: &Queued| {
@@ -141,12 +128,6 @@ impl DeepLinks {
                     total = total.saturating_add(session_id.capacity());
                 }
             }
-        }
-        if let Some(p) = &self.prompt {
-            total = total
-                .saturating_add(p.dir.capacity())
-                .saturating_add(p.prompt.capacity())
-                .saturating_add(p.before.as_ref().map_or(0, String::capacity));
         }
         total
     }
@@ -194,20 +175,15 @@ impl DeepLinks {
             }
             DeepLinkEvent::Ready { .. } => {}
         }
-        // In order, and one `new-session` prompt at a time: while one waits for its session,
-        // folder links behind it wait too, or the session the next one opens would take that
-        // prompt and the next prompt would replace it.
         let queue = std::mem::take(&mut self.waiting);
-        let mut held = self.prompt.is_some();
         let mut later = Vec::new();
         for link in queue {
             match link {
                 DeepLink::Folder(q) => {
-                    if held || !ready(&q.server) {
+                    if !ready(&q.server) {
                         later.push(DeepLink::Folder(q));
                         continue;
                     }
-                    held = q.prompt.is_some();
                     effects.push(DeepLinkEffect::Open { server: q.server, dir: q.dir, prompt: q.prompt });
                 }
                 DeepLink::Session { session_id } => {
@@ -373,16 +349,13 @@ pub fn open(_: &mut App, _: &str, _: &mut Tx) {}
 /// Opens accepted links waiting for a server once it connects (from `poll`), and completes
 /// in-flight cross-server session deep-link probes.
 pub fn drain(s: &mut App, tx: &mut Tx) -> bool {
-    let mut changed = type_prompt(s) | poll_session_lookups(s, tx);
+    let mut changed = poll_session_lookups(s, tx);
     #[cfg(windows)]
     {
         changed |= task::run_startup(s, tx);
     }
     if !s.services.deep_links.is_waiting() {
         return changed;
-    }
-    if let Some(p) = &s.services.deep_links.prompt {
-        tx.wake_after(std::time::Duration::from_secs_f64((p.at + 30.0 - *s.clock).max(0.0) + 0.05));
     }
     let ready = ready_servers(s);
     let Some(server) = ready.first().cloned() else { return changed };
@@ -401,13 +374,9 @@ fn run(s: &mut App, effects: Effects<DeepLinkEffect>, tx: &mut Tx) -> bool {
             DeepLinkEffect::Open { server, dir, prompt } => {
                 s.close_settings();
                 crate::servers::runtime::switch(s, &opencode_kit::servers::ServerKey::new(&server));
-                let before = match &*s.route {
-                    crate::Route::Session { id, .. } => Some(id.clone()),
-                    _ => None,
-                };
-                s.open_project_dir(&dir, true, tx);
+                s.open_project_draft(&dir, tx);
                 if let Some(prompt) = prompt {
-                    s.services.deep_links.prompt = Some(Pending { dir, prompt, at: *s.clock, before });
+                    s.composer.replace_text(prompt);
                 }
                 changed = true;
             }
@@ -434,28 +403,6 @@ fn ready_servers(s: &mut App) -> Vec<ServerId> {
     }
     let can_write = |s: &mut App| matches!(&*s.source, Source::Live { writes: Some(_), .. } | Source::Fixture);
     s.checkout.keys().into_iter().filter(|k| crate::servers::runtime::with_server(s, k, can_write).unwrap_or(false)).map(|k| k.as_str().to_owned()).collect()
-}
-
-/// A `new-session` link's prompt goes into the composer of the session it opened, once that
-/// session shows (the project opens through the server first). Dropped after 30 s, or when the
-/// composer already holds something.
-fn type_prompt(s: &mut App) -> bool {
-    let Some(Pending { dir, prompt, at, before }) = s.services.deep_links.prompt.clone() else { return false };
-    if *s.clock - at > 30.0 {
-        s.services.deep_links.prompt = None;
-        return false;
-    }
-    let crate::Route::Session { id, .. } = &*s.route else { return false };
-    let same = |a: &str, b: &str| a.trim_end_matches(['/', '\\']).eq_ignore_ascii_case(b.trim_end_matches(['/', '\\']));
-    if before.as_deref() == Some(id.as_str()) || !s.session(id).is_some_and(|i| same(&i.directory, &dir)) {
-        return false;
-    }
-    s.services.deep_links.prompt = None;
-    if !s.composer.text.is_empty() {
-        return false;
-    }
-    *s.composer = rune::TextEdit::new(prompt);
-    true
 }
 
 #[cfg(not(target_arch = "wasm32"))]

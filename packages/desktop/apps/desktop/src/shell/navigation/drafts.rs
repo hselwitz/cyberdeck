@@ -106,13 +106,12 @@ pub(crate) fn drafts_restore_stamp(s: &App) -> u64 {
     out
 }
 
-/// The Sidebar lists sessions, not tabs, so drafts get their own section (`inbox.tsx` `drafts`,
-/// opencode#65525): the open draft and every other draft tab still holding words, newest first.
+/// A blank composer also hosts file browsing. Only show drafts with unsent work.
 pub(crate) fn draft_ids(s: &App) -> Vec<String> {
     s.tabs
         .iter()
         .rev()
-        .filter(|t| t.is_draft() && s.tab_visible(t) && (matches!(&*s.route, Route::Draft(id) if *id == t.id) || draft_has_content_untracked(s, &t.id)))
+        .filter(|t| t.is_draft() && s.tab_visible(t) && draft_has_content_untracked(s, &t.id))
         .map(|t| t.id.clone())
         .collect()
 }

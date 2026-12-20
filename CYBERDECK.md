@@ -4,7 +4,7 @@ Native Apple Silicon development build, based on [OpenCode v2.6.4](https://githu
 
 ## Project navigation
 
-At the top of the sidebar, click the project name or **Open project**. Select a local folder or choose **Add project**. Files, code search and the terminal work before you send a message. The first send starts the conversation. Select the sidebar layout in Settings → Preferences if you use horizontal tabs.
+At the top of the sidebar, click the project name or **Open project**. Select a local folder or choose **Add project**. Files, code search and the terminal work before you send a message. Opening or switching projects leaves session history unchanged. Unsent work appears under Drafts. The first send starts the conversation. Select the sidebar layout in Settings → Preferences if you use horizontal tabs.
 
 - **Layout** — Drag either divider to resize. Use the top-left sidebar button (⌘⇧B) or the top-right workbench button (⌘⇧R) to hide and reopen each pane.
 - **New task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use **Sessions** to resume previous conversations.
@@ -25,7 +25,7 @@ Click **±** beside Terminal to open **Files Changed**, even before sending a pr
 
 ## Graphite workspace
 
-The sidebar lists recent sessions. Use the sidebar toggle for focus or switch back to tabs in Settings → Preferences. A new session shows the current folder, Git branch when available, and configured provider. The project shortcuts appear when there is room. Use Open file or Terminal in the sidebar. The top-right panel toggle opens the inspector. Choose Review for real changes, context for usage, or a tool row to expand its details.
+Inside a project the sidebar and session search show only that project’s sessions. Use Home or Command-O to switch across projects and general tasks. Use the sidebar toggle for focus or switch back to tabs in Settings → Preferences. A new session shows the current folder, Git branch when available, and configured provider. The project shortcuts appear when there is room. Use Open file or Terminal in the sidebar. The top-right panel toggle opens the inspector. Choose Review for real changes, context for usage, or a tool row to expand its details.
 
 Graphite is the default dark theme. Settings → Appearance retains alternative palettes and custom fonts. SF Pro is the default interface typeface on macOS. JetBrains Mono is bundled for code, with its SIL license in the app resources. Set Terminal Font to JetBrains Mono for the same face in the terminal. The upstream wordmark interaction is accessible with `open ~/Applications/Cyberdeck.app --args --upstream-wordmark` after quitting.
 

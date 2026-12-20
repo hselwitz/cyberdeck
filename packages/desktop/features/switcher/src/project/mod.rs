@@ -60,7 +60,7 @@ pub trait ProjectSwitcherHost: opencode_kernel::AppEnv + opencode_kernel::AppOve
     fn note_existing_worktree(&mut self, project_id: &str, directory: String);
     fn touch_project(&mut self, project_id: &str);
     fn sort_projects(&mut self);
-    fn open_project_dir(&mut self, directory: &str, open_session: bool, tx: &mut Tx);
+    fn open_project_draft(&mut self, directory: &str, tx: &mut Tx);
     fn open_project_dialog(&mut self, tx: &mut Tx);
 
     // Branch cache & async branch search
@@ -587,7 +587,7 @@ fn choose_here(host: &mut dyn ProjectSwitcherHost, row: SwitcherRow, worktree: b
                 host.set_draft_dir(directory);
                 host.auto_focus_composer(tx);
             } else {
-                host.open_project_dir(&directory, true, tx);
+                host.open_project_draft(&directory, tx);
             }
         }
     }

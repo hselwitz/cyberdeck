@@ -120,8 +120,8 @@ impl ProjectSwitcherHost for App {
         App::sort_projects(self);
     }
 
-    fn open_project_dir(&mut self, directory: &str, open_session: bool, tx: &mut Tx) {
-        App::open_project_dir(self, directory, open_session, tx);
+    fn open_project_draft(&mut self, directory: &str, tx: &mut Tx) {
+        App::open_project_draft(self, directory, tx);
     }
 
     fn open_project_dialog(&mut self, tx: &mut Tx) {
@@ -229,19 +229,14 @@ impl ProjectSwitcherHost for App {
             return;
         }
         crate::servers::runtime::switch(self, server);
-        self.open_project_dir(&directory, true, tx);
+        self.open_project_draft(&directory, tx);
     }
 
     fn pick_remote_project_folder(&mut self, server: &ServerKey, title: String, tx: &mut Tx) {
         let key = server.clone();
         crate::projects::remote_picker::pick_with(self, server, title, tx, move |h, dir, tx| {
-            if matches!(h.current_route(), opencode_kit::servers::Route::Draft(_)) {
-                let _ = crate::projects::on_server(h, &key, |h| crate::projects::open_project_dir(h, &dir, false, tx));
-                h.open_draft_in(&key, &dir, tx);
-                return;
-            }
-            h.switch_server(&key);
-            crate::projects::open_project_dir(h, &dir, true, tx);
+            let _ = crate::projects::on_server(h, &key, |h| crate::projects::open_project_dir(h, &dir, false, tx));
+            h.open_draft_in(&key, &dir, tx);
         });
     }
 

@@ -445,6 +445,12 @@ impl App {
         open_project_dialog(self, tx);
     }
 
+    /// Open the workspace immediately. Only submitting the draft creates a server session.
+    pub(crate) fn open_project_draft(&mut self, directory: &str, tx: &mut Tx) {
+        self.new_session_in(directory, tx);
+        self.open_project_dir(directory, false, tx);
+    }
+
     pub fn open_project_dir(&mut self, raw_dir: &str, start_session: bool, tx: &mut Tx) {
         open_project_dir(self, raw_dir, start_session, tx);
     }
