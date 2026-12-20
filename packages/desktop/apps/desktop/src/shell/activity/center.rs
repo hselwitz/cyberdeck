@@ -268,6 +268,7 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
 fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
     let activity = item.activity;
     let id = item.id.to_owned();
+    let id_for_trace = item.id;
     let title = item.info.map(|info| crate::tabs::tab_title(&info.title)).unwrap_or_else(|| "Session".into());
     let context = item.info.map_or("Loading project", |info| super::context(s, info));
     let summary = item.info.filter(|_| activity == Activity::Completed).and_then(|info| super::summary(s, info));
@@ -327,10 +328,15 @@ fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
                 )
                 .child(text(title).font(UI_MED).color(p.text).truncate_fade())
                 .children((activity != Activity::Completed || summary.is_some()).then(|| {
-                    text(detail.to_owned())
-                        .font(SMALL)
-                        .color(if summary.is_some() { p.muted } else { ink })
-                        .truncate_fade()
+                    let trace = super::trace(s, crate::servers::runtime::active(s), &id_for_trace)
+                        .and_then(|trace| super::trace_view(p, &trace, activity.live()));
+                    row().w_full().center_y().gap(8.0)
+                        .child(text(detail.to_owned())
+                            .font(SMALL)
+                            .color(if summary.is_some() { p.muted } else { ink })
+                            .grow(1.0).shrink().min_w(0.0)
+                            .truncate_fade())
+                        .children(trace)
                 })),
         )
 }

@@ -236,7 +236,8 @@ pub(super) fn run_summary(s: &App, p: &Pal, id: &str) -> Option<El> {
     let label = summary.text.clone();
     let line = row().key("deck-run-summary").center_y().gap(5.0).h(28.0).px(6.0).min_w(0.0).shrink()
         .child(icon(&ic::CHECK, 12.0).color(p.muted))
-        .child(text(label.clone()).font(TELEMETRY).color(p.muted).shrink().min_w(0.0).truncate_fade());
+        .child(text(label.clone()).font(TELEMETRY).color(p.muted).shrink().min_w(0.0).truncate_fade())
+        .children(crate::shell::activity::trace_view(p, &summary.trace, false).map(|trace| trace.ml(4.0)));
     let Some(path) = link else { return Some(line.help(label)); };
     let path = path.to_owned();
     Some(line.role("button").label(format!("{label} · View changes"))

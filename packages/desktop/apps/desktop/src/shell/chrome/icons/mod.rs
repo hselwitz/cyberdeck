@@ -23,10 +23,11 @@ pub fn palette(p: &Pal) -> Palette {
     }
 }
 
-/// Before a frame: images and SVGs rasterize for the screen and zoom, in soft candy.
+/// Before a frame: images and SVGs rasterize for the screen and zoom, in soft candy. A project
+/// without its own icon gets Cyberdeck's generated 5×5 pixel mark rather than Desktop's letter.
 pub fn prepare(s: &App, cx: &Cx<App>) {
     s.appearance_state.icons.set_scale(cx.env().scale);
-    s.appearance_state.icons.set_look(Look::style(Style::Desktop));
+    s.appearance_state.icons.set_look(Look::style(Style::Pixel));
     s.appearance_state.icons.set_finish(Finish::Dome);
 }
 
