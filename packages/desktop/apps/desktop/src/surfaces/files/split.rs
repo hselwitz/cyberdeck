@@ -486,7 +486,7 @@ pub(crate) fn render_lazy(s: &App, p: &Pal, key: &str, label: &'static str, comp
 
 pub(crate) fn prepare_link_tip(s: &App) {
     if let Some(m) = ready_module(s) { (m.link_tip_prepare)(s); return; }
-    let sid = opencode_kernel::AppEnv::active_session_id(s);
+    let sid = s.workspace_id();
     let dir = sid.map_or_else(|| s.draft_dir().to_owned(), |id| app_link_directory(s, id));
     let home = FilesHost::home_directory(s);
     BASIC_TIP_SCOPE.with_borrow_mut(|sc| {

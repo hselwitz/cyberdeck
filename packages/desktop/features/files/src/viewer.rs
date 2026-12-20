@@ -321,7 +321,7 @@ fn code_area_on<H: FilesHost + PopupHost + 'static>(
                 if let Some(layer) = pose_layer {
                     viewer = viewer.pose_scroll(layer);
                 }
-                viewer.build(s, code_pal)
+                viewer.build_with_scroll(s, code_pal, |viewport| s.source_scroll(session_id, path, viewport))
             },
         },
     )

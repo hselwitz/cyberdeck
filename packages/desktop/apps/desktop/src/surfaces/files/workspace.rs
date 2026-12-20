@@ -21,7 +21,7 @@ impl App {
         if !(self.side_open() || self.fixture_run.stage.is_some()) {
             return None;
         }
-        let view_sid = self.active_session_id()?;
+        let view_sid = self.workspace_id()?;
         let plugins = rune::Tracked::untracked(&self.plugins);
         let (_, fp) = plugins.running().find(|(_, p)| p.manifest.id == "file")?;
         let (no_panels, all_list, builtin_main_list) = {

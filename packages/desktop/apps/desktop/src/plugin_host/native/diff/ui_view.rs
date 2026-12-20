@@ -129,8 +129,13 @@ pub(crate) fn view_impl(app: &App, pal: &crate::palette::Pal, args: crate::files
         })
         .overview(true)
         .on_fetch_text(|s: &mut App, f: usize| s.request_review_file_text(f))
-        .notes(crate::line_comments::host::Notes::new(app.comment_server_for_session(&sid), &sid, crate::line_comments::Surface::Review))
-        .build(app, &pal);
+        .notes(crate::line_comments::host::Notes::new(app.comment_server_for_session(&sid), &sid, crate::line_comments::Surface::Review));
+        let viewer = if is_bundled_review && app.workspace_id() == Some(&sid)
+            && let Some(sr) = sr.filter(|sr| sr.mode == crate::review::ChangeMode::Git)
+            && let Some(dir) = crate::files::workbench::local(app)
+        {
+            crate::files::workbench::decorate(app, viewer, &pal, dir, sr)
+        } else { viewer }.build(app, &pal);
         let bar = sr.filter(|sr| sr.diffs.find_open()).map(|sr| {
             let d = &sr.diffs;
             let bar = FindBar {

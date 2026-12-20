@@ -58,13 +58,16 @@ pub trait AppEnv {
         None
     }
 
+    /// Local project tools may be open before the first conversation exists.
+    fn workspace_id(&self) -> Option<&str> { self.active_session_id() }
+
     /// The session whose side panel strip the routed session shows. A child session (a
     /// subagent) a tab routes to shares its root session's strip: its tabs, its selection, its
     /// panes and whether it is open (official `packages/app/src/session/session-layout.ts`
     /// `panelKey`, opencode#65957). What a panel shows of a session (a review's diff, the
     /// context) still follows [`Self::active_session_id`].
     fn panel_session_id(&self) -> Option<&str> {
-        self.active_session_id().map(|id| self.panel_root(id))
+        self.workspace_id().map(|id| self.panel_root(id))
     }
 
     /// The session `sid`'s side panel strip is kept under: its root session while a tab holds

@@ -9,13 +9,19 @@ if [[ ! -x .cyberdeck/bin/bun ]]; then
   ln -s ../node_modules/.bin/bun .cyberdeck/bin/bun
 fi
 export OPENCODE_RUNE_WINDOW_TITLE=Cyberdeck OPENCODE_RUNE_BUNDLE_ID=dev.cyberdeck.desktop
-export OPENCODE_RUNE_URL_SCHEME=cyberdeck OPENCODE_RUNE_VERSION=0.2.0
+export OPENCODE_RUNE_URL_SCHEME=cyberdeck OPENCODE_RUNE_VERSION=0.5.0
 cli=packages/cli/dist/cli-darwin-arm64/bin/opencode
 if [[ ${1:-} != --desktop-only || ! -x $cli ]]; then
   bun install --frozen-lockfile
   (cd packages/cli && OPENCODE_VERSION=2.6.4 bun run build --single --skip-install --skip-web-ui)
 fi
-(cd packages/desktop && cargo build --locked -p opencode-desktop)
+# Keep local debug builds small while allowing explicit Cargo overrides.
+(
+  cd packages/desktop
+  export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
+  export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
+  cargo build --locked -p opencode-desktop
+)
 app="$PWD/.cyberdeck/Cyberdeck.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" .cyberdeck/Cyberdeck.iconset
 res="$app/Contents/Resources"

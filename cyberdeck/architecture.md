@@ -20,15 +20,18 @@ Cyberdeck 0.1 keeps the v2.6.4 process boundary. The native Rust/Rune window tal
 
 ## Git workflow
 
-The local cyberdeck branch descends from the release tag. The partial clone includes full commit history and fetches older file blobs on demand. The official remote is upstream, with pushing disabled. No origin is configured or published. Add an independent private origin only when one is chosen.
+Cyberdeck has independent history on the `cyberdeck` branch of `origin`. Its starting snapshot is based on OpenCode v2.6.4. This checkout keeps a read-only `upstream` remote for explicit use. Avoid fetching all upstream tags into the project.
 
-For a new stable tag, start with a clean checkout and run the following, replacing the example tag variable with the reviewed release.
+For upgrades, compare the pinned release with the proposed release in a separate temporary checkout of [OpenCode](https://github.com/anomalyco/opencode). Apply reviewed changes on a Cyberdeck branch without merging unrelated histories. For the pre-push lint check, set `LINT_BASE=origin/cyberdeck` if upstream branches are present locally.
 
-```sh
-git fetch upstream --tags
-git switch cyberdeck
-git switch -c upgrade-review
-git merge --no-commit --no-ff "$reviewed_tag"
-```
+Review lockfiles, Rust and Bun pins, the CLI version in build.sh, theme defaults, credential paths and session migrations. Run the full build and manual verification on a separate macOS test account before opening a migrated profile. Preserve a backup of both stores while the service is stopped. If modifying public HttpApi definitions, regenerate clients from packages/client per AGENTS.md.
 
-Review lockfiles, Rust and Bun pins, the CLI version in build.sh, theme defaults, credential paths and session migrations. Run the full build and manual verification on a separate macOS test account before opening a migrated profile. Preserve a backup of both stores while the service is stopped. Commit the reviewed merge and fast-forward cyberdeck. If modifying public HttpApi definitions, regenerate clients from packages/client per AGENTS.md.
+## Desktop workspaces in 0.5
+
+The local desktop uses the selected checkout path as a workspace key before the first message. The shell resolves it in `shell/panels.rs`. Files, quick open, panels and terminals use the workspace key. Chat and model operations still require a real session. A new session can reuse the checkout’s panel strip, while existing session strips keep their own layouts. Persistent terminals use a stable path-derived group ID and an explicit working directory.
+
+New task uses the server scratch API when enabled. On the bundled Mac service without that endpoint, the desktop creates the same UUID folder structure locally. The runtime recognizes those folders as individual scratch projects. Remote servers retain their own folder management.
+
+The native file panel wraps the existing viewer for local Mac workspaces. `apps/desktop/src/surfaces/files/workbench` holds the editor, file replacement and Git review logic. Editor state is keyed by directory and path. Autosave checks the previous bytes before replacing a regular file via a sibling temporary file. The editor retains basic Unix permissions and uniform CRLF line endings. Use an external editor for files that need extended attributes or ACLs preserved.
+
+The built-in Review panel owns Files Changed. The desktop decorates its existing unified and split rows with local undo controls. A block is a run of additions and removals bounded by unchanged lines. The desktop compares the displayed Git blocks to an unstaged diff in a background job. Before writing, it rechecks the block, verifies that reversing the working changes reproduces the exact index text and compares the current disk bytes. No action writes the index. The per-directory review preference follows the active session's busy-to-idle transition and opens this same panel without gating execution. Folder expansion and source offsets use the desktop preference store. No server endpoints or changes to prompt admission are involved.

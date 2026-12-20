@@ -19,7 +19,7 @@ pub(crate) static REVIEW: Slot<ReviewPane> = Slot::new();
 impl ReviewHost for App {
     crate::kernel::impl_app_slot_methods!(REVIEW => get: review, untracked: review_untracked, mut: review_mut -> ReviewPane);
     crate::kernel::delegate_app_host_methods!(
-        session_directory, live_server_ref, server_label_active, format_wire_error_user,
+        live_server_ref, server_label_active, format_wire_error_user,
     );
     crate::kernel::forward_app_methods! {
         fn review_shown(&self) -> bool;
@@ -31,7 +31,14 @@ impl ReviewHost for App {
         Some(App::server_jobs_token(self))
     }
 
+    fn review_id(&self) -> Option<&str> { self.workspace_id() }
+
+    fn session_directory(&self, sid: &str) -> Option<&str> {
+        self.workspace_directory(sid)
+    }
+
     fn session_project_root(&self, sid: &str) -> Option<String> {
+        if self.draft_workspace() == Some(sid) { return Some(sid.to_owned()); }
         let info = self.session(sid)?;
         let dir = info.directory.as_str();
         if let Some(project) = self.project_for_session(info) {
@@ -69,6 +76,7 @@ impl ReviewHost for App {
             Route::Session { server, .. } => {
                 crate::servers::runtime::same_peer_key(server, self.checkout.active_untracked())
             }
+            Route::Draft(_) if self.draft_workspace().is_some() => true,
             _ => !matches!(rune::Tracked::untracked(&self.source), crate::Source::Live { .. }),
         }
     }
@@ -336,8 +344,8 @@ fn rehydrate_check_stamp(s: &App) -> RehydrateCheckStamp {
     use rune::Tracked;
     let slots = &s.kernel.slots;
     let active_has_dir = s
-        .active_session_id()
-        .is_some_and(|sid| s.session_untracked(sid).is_some_and(|i| !i.directory.is_empty()));
+        .workspace_id()
+        .is_some_and(|sid| s.workspace_directory(sid).is_some_and(|dir| !dir.is_empty()));
     let flags = u8::from(s.narrow())
         | (u8::from(s.settings_open()) << 1)
         | (u8::from(s.fixture_run.stage.is_some()) << 2)
@@ -420,6 +428,10 @@ pub(crate) fn sync_settled_review_pane_widths_impl(s: &mut App) -> bool {
         {
             id.clone()
         }
+        Route::Draft(_) => {
+            let Some(dir) = s.draft_workspace() else { return false };
+            dir.to_owned()
+        }
         _ => return false,
     };
     let mut changed = false;
@@ -454,6 +466,16 @@ pub(crate) fn sync_settled_review_pane_widths_impl(s: &mut App) -> bool {
 
 pub(crate) fn poll_system_impl(s: &mut App, tx: &mut Tx) -> bool {
     let mut changed = sync_settled_pane_widths(s, tx);
+    if let Some(dir) = s.draft_workspace()
+        && s.live()
+        && s.builtin_review_visible()
+        && !s.kernel.slots.untracked(&REVIEW).sessions.contains_key(dir)
+    {
+        let id = dir.to_owned();
+        ensure_session(s, &id);
+        tx.instant();
+        changed = true;
+    }
     let polled = poll(s, tx);
     changed |= polled;
     if polled {
@@ -468,7 +490,7 @@ pub(crate) fn poll_system_impl(s: &mut App, tx: &mut Tx) -> bool {
                 changed |= rehydrate_if_reclaimed(s, &sid, tx);
             }
             if s.builtin_review_visible()
-                && let Some(sid) = s.active_session_id().map(str::to_owned)
+                && let Some(sid) = s.workspace_id().map(str::to_owned)
             {
                 changed |= rehydrate_if_reclaimed(s, &sid, tx);
             }

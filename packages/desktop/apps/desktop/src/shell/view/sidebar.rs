@@ -43,60 +43,6 @@ const PEEK_FADE: Spring = Spring::new(0.15, 0.0);
 /// How far a closed panel's contents dim at the end of the flight.
 pub(super) const FADE_FLOOR: f32 = 0.5;
 
-/// Sidebar navigation actions (`data-titlebar-tab-action`): 28pt rows, `px-2 gap-2`,
-/// faint until hovered or pressed, their keys as keycap chips at the row's end on hover or
-/// keyboard focus (`titlebar.tsx` SidebarAction, `recently-closed-tabs-menu.tsx`).
-pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, keys: Vec<String>, pressed: bool) -> El {
-    let ink = if pressed { p.text } else { p.faint };
-    // `text-[13px] leading-[var(--line-height-compact)]` (no negative tracking), fading out where it doesn't fit.
-    let font = TextStyle::new(13.0, 440.0).lh(16.0);
-    let name = || section_head::fade(text(label).font(font).color(ink).group_color(p.text), font);
-    let r = row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .h(28.0)
-        .w_full()
-        .px(8.0)
-        .gap(8.0)
-        .center_y()
-        .radius(6.0)
-        .focus_inset(p)
-        .hover_group_focus()
-        .hover(if pressed { Color::TRANSPARENT } else { p.hover })
-        .press(if pressed { Color::TRANSPARENT } else { p.pressed })
-        .hover_motion(INSTANT, INSTANT)
-        .child(icon(glyph, 16.0).color(ink).group_color(p.text));
-    let r = if pressed { r.fill(p.pressed) } else { r };
-    if keys.is_empty() {
-        return r.child(name());
-    }
-    // `ms-auto hidden shrink-0 group-hover:block group-focus-visible:block`: the keys take room
-    // only while they show, and the label shortens for them. A group's styles paint and lay
-    // nothing out, so the row holds both layouts and shows one.
-    let whole = Some(0.0);
-    r.child(
-        el().key("name")
-            .grow(1.0)
-            .min_w(0.0)
-            .h(28.0)
-            .child(row().key("rest").pin(whole, whole, whole, whole).center_y().child(name()).group_opacity(1.0, 0.0))
-            .child(
-                // Desktop's keys never shrink, so in a sidebar too narrow for them they run past
-                // the row's end. Here they wrap out of sight instead and the label keeps the row.
-                row().key("keyed")
-                    .pin(whole, whole, whole, whole)
-                    .flex_wrap()
-                    .gap(8.0)
-                    .clip_soft(0.0)
-                    .a11y_hidden()
-                    .group_opacity(0.0, 1.0)
-                    .child(row().grow(1.0).min_w(0.0).h(28.0).center_y().child(name()))
-                    .child(row().key("hint").h(28.0).center_y().child(opencode_ui::keycap::chord(p, &keys, opencode_ui::keycap::Size::Md, opencode_ui::keycap::Tone::Selected))),
-            ),
-    )
-}
-
 /// The docked sidebar: its aside's width moves the panel's edge while its contents keep their
 /// width, pinned to that edge. Top tabs keep the aside at no width, empty.
 ///
@@ -310,7 +256,7 @@ pub(super) fn region_inputs(s: &App, p: &Pal) -> impl std::hash::Hash {
         crate::plugin_host::ui::tooltip::slot_version_any(s, &["slot:sidebar.header:", "slot:sidebar.section:", "slot:sidebar.footer:", "titlebar:"]),
         crate::keymap::overrides::version(),
         (sidebar_sessions_stamp(s), s.kernel.slots.version(&crate::subagents::WORKING_JOBS)),
-        s.browser_heard_stamp(),
+        (s.browser_heard_stamp(), crate::files::explorer::stamp(s), crate::panels::structural_version(s)),
         if s.shows_sidebar() { crate::shell::navigation::drafts::drafts_restore_stamp(s) } else { 0 },
         (
             crate::servers::runtime::servers_semantic_digest(),
@@ -345,27 +291,6 @@ fn contents_region(s: &App, p: &Pal, top: f32, peek_shown: bool) -> El {
 /// share it, navigation actions, then the tabs (or the inbox).
 fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash::Hash) -> El {
     let chrome = chrome();
-    let show_actions = s.nav_surface() != crate::tabs::actions::NavSurface::Sessions;
-    let actions_el = show_actions.then(|| {
-        let settings_open = s.settings_open();
-        let route = rune::Tracked::untracked(&s.route);
-        let automations_open = *route == Route::Automations && !settings_open;
-        let home = *route == Route::Home && *rune::Tracked::untracked(&s.gestures.home_open) && !settings_open;
-        let actions_inputs = (
-            (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
-            opencode_i18n::locale().id(),
-            session_view::scroller::device_scale().to_bits(),
-            crate::keymap::overrides::version(),
-            (home, automations_open, settings_open),
-        );
-        rune::region_with("sidebar-actions", actions_inputs, || {
-            col()
-                .key("sidebar-actions")
-                .w_full()
-                .gap(3.0)
-                .children(actions(p, home, automations_open))
-        })
-    });
     let header_slots = crate::plugin_host::sidebar_header_slots(s, p);
     let has_native_header = chrome.sidebar_header();
     let header_standalone = !has_native_header && !header_slots.is_empty();
@@ -392,13 +317,13 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
                 .center_y()
                 .children(header_slots_iter.take().unwrap_or_default())
         }))
-        .child(super::graphite::brand(p))
-        .children(actions_el)
+        .child(super::graphite::context(s, p))
+        .children(crate::files::explorer::tabs(s, p))
+        .children(super::graphite::tools(s, p))
         .children({
             let sections = crate::plugin_host::sidebar_section_slots(s, p);
             (!sections.is_empty()).then(|| col().key("plugin-sidebar-sections").w_full().mt(10.0).gap(8.0).children(sections))
         })
-        .children(show_actions.then(|| el().key("tabs-gap").w_full().h(16.0)))
         // The history header reads sidebar_w to decide which buttons fit. Its resize must
         // not rebuild the session list, whose rows only need the new layout constraints.
         .child(rune::region_with("sidebar-list", inputs, || {
@@ -441,34 +366,11 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
     rune::region_with("sidebar-header", inputs, || build_row(None))
 }
 
-fn actions(p: &Pal, home: bool, automations_open: bool) -> Vec<El> {
-    let new = action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
-        .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
-        .preserve_focus_on_press(true)
-        .on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx))
-        .on_secondary_press(|s: &mut App, press, tx| crate::recently_closed::open(s, press, tx));
-    let home = action_row(p, "home", &pinned_area::SESSIONS_STACK, t!("home.title"), crate::keymap::Bind::Home.keycaps(), home)
-        .matched(super::titlebar::NAV_HOME).matched_crop().motion(GLIDE)
-        .on_press(|s: &mut App, tx: &mut Tx| {
-            s.toggle_home(tx);
-        });
-    let search = action_row(p, "search", &ic::MAGNIFYING_GLASS, t!("command.session.search"), crate::keymap::Bind::SessionSearch.keycaps(), false)
-        .matched(super::titlebar::NAV_SEARCH).matched_crop().motion(GLIDE)
-        .on_press(|s: &mut App, tx: &mut Tx| {
-            s.close_settings();
-            s.open_session_search(tx)
-        });
-    // No active count on the Automations sidebar item (`packages/app/src/shell/titlebar/titlebar.tsx:535`, `opencode#67187`).
-    let automations = action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
-        .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
-        .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx));
-    vec![new, home, search, automations]
-}
-
 /// The sidebar's list: shares `App::nav_surface` with `App::nav_order` so rendered order and
 /// keyboard navigation never drift apart.
 fn list(s: &App, p: &Pal) -> El {
     use crate::tabs::actions::NavSurface;
+    if let Some(view) = crate::files::explorer::view(s, p) { return view; }
     match s.nav_surface() {
         NavSurface::Sessions => crate::shell::navigation::list::view(s, p),
         NavSurface::Tabs => crate::shell::navigation::tabs::vertical(s, p),
@@ -511,8 +413,8 @@ fn snap_sidebar_live(s: &App, width: f32, drag_from: Option<f32>) {
     }
 }
 
-/// The full 8pt draggable edge, invisible at rest, hovered, and pressed (#64219).
-pub(super) fn resize_handle(s: &App, w: f32) -> El {
+/// The full 8pt draggable edge. Hide the anchored grip while the live divider moves.
+pub(super) fn resize_handle(s: &App, p: &Pal, w: f32) -> El {
     // Hold the invisible captured handle at its drag-start `x` while `live_width` drives layout
     // under `Tx::live_only()` so debug `live_only` checks see matching rects; snaps exact on `Up`.
     let anchor_w = match *s.gestures.sidebar_drag {
@@ -524,6 +426,10 @@ pub(super) fn resize_handle(s: &App, w: f32) -> El {
         .absolute(anchor_w, chrome().row_h)
         .w(8.0)
         .h_full()
+        .center()
+        .hover_group_focus()
+        .child(el().size(3.0, 32.0).radius(1.5).fill(p.icon_faint).inert()
+            .group_opacity(0.4, 1.0).opacity(if matches!(*s.gestures.sidebar_drag, Resize::Dragging(_)) { 0.0 } else { 1.0 }))
         .cursor(Cursor::ResizeColumn)
         .on_drag(|s: &mut App, d: &mut Drag, tx: &mut Tx| {
             let stored_w = *rune::Tracked::untracked(&s.sidebar_w);

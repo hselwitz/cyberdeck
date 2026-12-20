@@ -119,7 +119,7 @@ pub fn setup(app: &mut App, waker: Waker) {
     // records (`first_screen`): those go to sleep before this frame, not after it.
     if !app.narrow()
         && !app.settings_open()
-        && app.active_session_id().is_some_and(|session| dormant::shows_launchers(app, session))
+        && app.workspace_id().is_some_and(|session| dormant::shows_launchers(app, session))
     {
         doze_owed(app);
     }
@@ -237,7 +237,7 @@ fn start_later(app: &mut App) {
         }
         if app.settings_open() {
             dormant::wake_settings(app);
-        } else if let Some(sid) = app.active_session_id().map(str::to_owned) {
+        } else if let Some(sid) = app.workspace_id().map(str::to_owned) {
             // Wake only plugins owning tabs currently visible on screen (the active narrow-view tab
             // on narrow windows, or visible side/split/bottom pane tabs on desktop) plus matching
             // file viewers for visible `file://` tabs; hidden panes stay dormant until opened

@@ -1,10 +1,31 @@
-# Cyberdeck 0.2 · Graphite
+# Cyberdeck 0.5 · Editing and review
 
 Native Apple Silicon development build, based on [OpenCode v2.6.4](https://github.com/anomalyco/opencode/releases/tag/v2.6.4) at `a448ad5c1c124f63b3395a2099a9f19269282247`. See [architecture and extension points](cyberdeck/architecture.md).
 
+## Project navigation
+
+At the top of the sidebar, click the project name or **Open project**. Select a local folder or choose **Add project**. Files, code search and the terminal work before you send a message. The first send starts the conversation. Select the sidebar layout in Settings → Preferences if you use horizontal tabs.
+
+- **Layout** — Drag either divider to resize. Use the top-left sidebar button (⌘⇧B) or the top-right workbench button (⌘⇧R) to hide and reopen each pane.
+- **New task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use **Sessions** to resume previous conversations.
+- **Files** shows the workspace tree and Git change markers. Click a folder to expand it, click a file to preview, or double-click to keep it open. Click the folder heading to refresh. Press ⌘P for quick open. The local workspace remembers expanded folders and source scroll positions. An explicit search jump takes priority.
+- **Search** runs a case-insensitive literal search with macOS Git in the workspace directory. Press Return to search. Standard ignore rules apply. The first 100 matching lines are shown, with a 4 MiB output limit. Select a result to highlight the line. Searches do not call a model or attach files to a prompt.
+- **Sessions** returns to the conversation list. Click the compose icon beside Search sessions to start a new conversation. Cyberdeck remembers the Files or Sessions choice per project. Search text is temporary. Open **Terminal** with the icon next to the project name. Home, Automations and Settings are beside New task in the footer.
+
+## Editing and review
+
+Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use **Open options** for an external editor. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
+
+Click **±** beside Terminal to open **Files Changed**, even before sending a prompt. **Diff** in a file tab opens the same review. Click **On demand** at the bottom to switch that checkout to **After agent runs**. This opens the review tab when the active session finishes. Both preferences let the agent continue without waiting for review.
+
+- Choose **Git changes** in the review source menu. The tree and diff include manual edits, agent edits and staged work. Switch between unified and split layouts with the controls above the diff.
+- Click the curved arrow to the left of a changed block to undo just that block immediately. **Redo** in the footer restores the last edit if the file still matches. **Done** clears that option. Restoring a deleted file does not offer Redo.
+- **Edit** opens the file on disk. **Refresh** reloads a stale review. **Revert file** asks before restoring all unstaged text in the selected file, including manual changes. Staged changes stay in the Git index. New files are never deleted by these controls.
+- Undo supports local tracked text files. Branch and conversation comparisons remain read-only. An edit that overlaps staged work or no longer matches the working tree must be reviewed in Git.
+
 ## Graphite workspace
 
-The sidebar lists recent sessions. Use the sidebar toggle for focus or switch back to tabs in Settings → Preferences. A new session shows the current folder, Git branch when available, and configured provider. The project shortcuts appear when there is room. In an active session use Open file or Terminal in the sidebar. The top-right panel toggle opens the inspector. Choose Review for real changes, context for usage, or a tool row to expand its details.
+The sidebar lists recent sessions. Use the sidebar toggle for focus or switch back to tabs in Settings → Preferences. A new session shows the current folder, Git branch when available, and configured provider. The project shortcuts appear when there is room. Use Open file or Terminal in the sidebar. The top-right panel toggle opens the inspector. Choose Review for real changes, context for usage, or a tool row to expand its details.
 
 Graphite is the default dark theme. Settings → Appearance retains alternative palettes and custom fonts. SF Pro is the default interface typeface on macOS. JetBrains Mono is bundled for code, with its SIL license in the app resources. Set Terminal Font to JetBrains Mono for the same face in the terminal. The upstream wordmark interaction is accessible with `open ~/Applications/Cyberdeck.app --args --upstream-wordmark` after quitting.
 
@@ -27,6 +48,8 @@ ditto .cyberdeck/Cyberdeck.app ~/Applications/Cyberdeck.app
 codesign --verify --deep --strict ~/Applications/Cyberdeck.app
 open ~/Applications/Cyberdeck.app
 ```
+
+The build script disables Rust incremental compilation and debug information to limit disk use. Unchanged dependencies remain cached, but edits can take longer to recompile. For faster iteration with source line numbers, run `CARGO_INCREMENTAL=1 CARGO_PROFILE_DEV_DEBUG=line-tables-only ./cyberdeck/build.sh --desktop-only`. To reclaim the Rust build cache after installing, run `(cd packages/desktop && cargo clean)` from the repository root. The installed app runs independently of that cache.
 
 The bundle is ad-hoc signed for local development. It includes the native debug binary, icons, notices and arm64 agent CLI. It skips the optional browser-hosted Web UI. Browser and Office engines can download separately on demand. The playground footer is hidden. Run Cargo commands inside packages/desktop. Raw Cargo runs without the build script's identity flags are upstream development runs and use different storage. Upstream debug builds emit unused-code and compact-unwind warnings. This workflow reproduces a working local app, with no guarantee of identical bytes across builds.
 
@@ -76,10 +99,16 @@ Create a disposable fixture from Terminal and open the printed folder via Add pr
 demo=$(mktemp -d)
 git init -q "$demo"
 printf 'export function double(n) { return n + 1 }\n' > "$demo/double.mjs"
+git -C "$demo" add double.mjs
+git -C "$demo" -c user.name=Cyberdeck -c user.email=test@example.org commit -qm 'test: initial fixture'
 echo "$demo"
 ```
 
-Select a tool-capable model and Build. Ask it to read double.mjs and edit only that file so double returns twice its input, without shell commands. Inspect the tool results and edited source before running it.
+Before sending anything, open **Files** and select `double.mjs`. Search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Drag both dividers and hide and reopen each pane. Check that the document stays open. Select **New task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
+
+Choose **Edit**, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Toggle **After agent runs** for this fixture and confirm that other projects retain their own preference.
+
+Select a tool-capable model and Build. Ask it to read double.mjs and edit only that file so double returns twice its input, without shell commands. Check that Files Changed opens when the session becomes idle. Inspect the tool results and edited source before running it.
 
 ```sh
 (cd "$demo" && node --input-type=module -e '

@@ -69,7 +69,9 @@ pub(in crate::shell::view) fn location(s: &App, p: &Pal, show_folder: bool) -> E
             tx.instant();
             s.open_project_switcher();
         })
-        .child(if projectless { icon(&ic::FOLDER, 16.0).color(p.icon_muted) } else { crate::icons::badge(s, p, project, &name) })
+        .children((projectless || !s.shows_sidebar() || !*s.sidebar_open || s.draft_workspace().is_none()).then(|| {
+            if projectless { icon(&ic::FOLDER, 16.0).color(p.icon_muted) } else { crate::icons::badge(s, p, project, &name) }
+        }))
         .child(text(name.clone()).font(UI_MED).color(p.text).group_color(p.text).truncate_fade())
         .child(icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon_muted));
     let server = crate::servers::runtime::active(s);

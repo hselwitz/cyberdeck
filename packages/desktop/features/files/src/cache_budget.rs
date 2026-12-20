@@ -555,7 +555,7 @@ pub(crate) fn trim_hidden_caches(host: &mut dyn FilesHost, visible: &[(String, S
     let mut doc_victims: Vec<(String, String)> = Vec::new();
 
     {
-        let active_sid = host.active_session_id();
+        let active_sid = host.workspace_id();
         let pane = host.files();
         let script_pins = pane.mounted_script_pins.borrow();
         let is_pinned = |sid: &str, path: &str| {

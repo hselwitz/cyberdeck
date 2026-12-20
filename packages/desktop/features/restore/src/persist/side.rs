@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::save_window_if_changed;
 use crate::{RestoreHost, RestoreRoute, RestoreTab, RestoreVersions};
 
+// Directory-keyed strips must restore with the window, before deferred session history.
 fn hot_side_ids<'a>(tabs: &'a [RestoreTab], route: &'a RestoreRoute) -> Vec<&'a str> {
     let mut ids: Vec<&str> = tabs.iter().map(|t| t.id.as_str()).collect();
     if let RestoreRoute::Session { id, .. } = route { ids.push(id.as_str()); }
@@ -178,7 +179,7 @@ pub(super) fn sync_side_restore(host: &mut dyn RestoreHost, prev: Option<Restore
     let hash = hash_hot_ids(&ids);
     let hot_changed = host.restore().hot_side_hash.get() != Some(hash);
     if deferred || side_or_hydration || hot_changed || rest_dirty {
-        let is_hot = |k: &str| ids.binary_search(&k).is_ok();
+        let is_hot = |k: &str| k.starts_with('/') || ids.binary_search(&k).is_ok();
         let side = host.side_json_where(&is_hot);
         save_window_if_changed(host, "side", side);
         if v.hydrated {
@@ -254,7 +255,7 @@ pub(super) fn sync_side_restore_native(
     let hash = hash_hot_ids(&ids);
     let hot_changed = host.restore().hot_side_hash.get() != Some(hash);
     if force_side || side_or_hydration || hot_changed || rest_dirty {
-        let is_hot = |k: &str| ids.binary_search(&k).is_ok();
+        let is_hot = |k: &str| k.starts_with('/') || ids.binary_search(&k).is_ok();
         if host.persist_hot_side(&is_hot, now) {
             host.restore().written.borrow_mut().keys.remove("side");
         }

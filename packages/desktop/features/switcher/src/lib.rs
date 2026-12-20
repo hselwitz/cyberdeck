@@ -52,7 +52,7 @@ pub use search_index::{
     Scope, SessionSearch, find_sessions, is_building as session_search_building, poll as poll_session_search, rest as rest_session_search, search_session,
 };
 pub use servers::{RemoteSeed, SharedRemoteSeed};
-pub use session_index::parse_session_id;
+pub use session_index::{SessionScope, parse_session_id};
 pub use unarchive::{restore_replied, restore_replied_on, unarchive};
 pub use view::{dialog, highlighted, relative_time, snippet_line, snippet_line_parts, view};
 
@@ -126,6 +126,7 @@ pub struct SessionMarks {
 /// Object-safe host boundary for the command/file/session palette and shared session search index.
 pub trait SwitcherHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback + opencode_kernel::AppOverlays {
     fn switcher(&self) -> &Switcher;
+    fn session_scope(&self) -> Option<SessionScope<'_>>;
     fn switcher_mut(&mut self) -> &mut Switcher;
     fn session_search(&self) -> &SessionSearch;
     fn session_search_mut(&mut self) -> &mut SessionSearch;

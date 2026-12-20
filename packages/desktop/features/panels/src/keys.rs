@@ -109,7 +109,7 @@ pub fn poll_panels_deferred(
     // A subagent's page reached with a strip of its own from an older build.
     let (adopt, needs_shared_mount) = {
         let side = host.side();
-        let active = host.active_session_id();
+        let active = host.workspace_id();
         let panel_sid = active.map(|id| host.panel_root(id));
         let adopt = active
             .filter(|routed| {
@@ -308,7 +308,7 @@ pub fn close_side_tab_from_key(host: &mut dyn PanelsHost, key: &str, tx: &mut Tx
 /// - Otherwise (side region closed, empty, or selected tab is non-closable/pinned), returns
 ///   `false` so the caller falls through to closing the active session tab.
 pub fn try_close_side_tab(host: &mut dyn PanelsHost, tx: &mut Tx) -> bool {
-    let on_session = host.active_session_id().is_some() && !host.settings_open();
+    let on_session = host.workspace_id().is_some() && !host.settings_open();
     if !on_session {
         return false;
     }
@@ -429,7 +429,7 @@ fn close_pane_active_tab(
 }
 
 pub fn panels_key(host: &mut dyn PanelsHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let on_session = host.active_session_id().is_some() && !host.settings_open();
+    let on_session = host.workspace_id().is_some() && !host.settings_open();
     let region_visible = side_open(host) || bottom_open(host);
     if !on_session {
         return false;

@@ -192,6 +192,7 @@ impl AppEnv for App {
             _ => None,
         }
     }
+    fn workspace_id(&self) -> Option<&str> { App::workspace_id(self) }
     fn panel_root<'a>(&'a self, sid: &'a str) -> &'a str { App::panel_root(self, sid) }
 }
 

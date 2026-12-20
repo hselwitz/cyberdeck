@@ -127,7 +127,7 @@ pub(super) fn fast_key_covers_dep(dep: &crate::plugin_host::cx::Dep, browser_cac
 /// script execution or the generation of the last resolved (possibly different) region.
 pub(super) fn static_strip_key(app: &App) -> u64 {
     use opencode_feature_panels::PanelsHost;
-    let active = app.active_session_id();
+    let active = app.workspace_id();
     let mut hash = DefaultHasher::new();
     (
         crate::servers::runtime::active(app),

@@ -87,8 +87,9 @@ pub(crate) fn set_custom_font(name: &str) {
 
 impl TerminalSurfaceHost for App {
     crate::kernel::impl_app_slot_methods!(TERMINAL => get: terminal, untracked: terminal_untracked, mut: terminal_mut -> TerminalPane);
+    fn session_directory(&self, id: &str) -> Option<&str> { self.workspace_directory(id) }
     crate::kernel::delegate_app_host_methods!(
-        session_directory, draft_directory, is_story_stage, live_server_ref,
+        draft_directory, is_story_stage, live_server_ref,
         is_composer_focused, narrow_width, knobs, read_write_json,
         is_side_focused, close_side_tab,
     );
@@ -410,7 +411,7 @@ impl App {
     pub fn terminal_waker(&self) -> Waker { split::terminal_waker(self) }
     pub fn terminal_workspace_key_for_session(&self, session_id: &str) -> String { split::workspace_key_for_session(self, session_id) }
     pub fn active_terminal_workspace_key(&self) -> Option<String> {
-        self.active_session_id().map(|sid| split::workspace_key_for_session(self, sid))
+        self.workspace_id().map(|sid| split::workspace_key_for_session(self, sid))
     }
     pub fn open_terminal_for_session(&mut self, sid: &str, new_tab: bool) -> Option<String> { split::open_for_session(self, sid, new_tab) }
     pub fn focus_terminal_surface(&mut self) { split::focus_surface(self); }

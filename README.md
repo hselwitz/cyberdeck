@@ -3,13 +3,19 @@
 </p>
 
 <h1 align="center">Cyberdeck</h1>
-<p align="center"><strong>0.2.0 · Graphite</strong> &nbsp; / &nbsp; macOS · Apple Silicon</p>
+<p align="center"><strong>0.5.0 · Editing and review</strong> &nbsp; / &nbsp; macOS · Apple Silicon</p>
 
-Cyberdeck is a native macOS workspace for developing software with AI agents. Open a repository, give an agent a task, and review its edits alongside the tool calls that produced them.
+Cyberdeck is a native macOS workspace for developing software with AI agents. Open a repository to explore it immediately, ask an agent to work alongside you, or start a standalone task without choosing a repository.
 
 ## The Graphite workspace
 
+- **Arrange the workspace.** Drag either divider to resize. Use ⌘⇧B to toggle the sidebar or ⌘⇧R to toggle the workbench beside the agent.
+- **Start a standalone task.** Select **New task** for a fresh working folder outside your projects.
 - **Resume a session.** Pick up a project from the sidebar with its prompts, tool results, and changes in view.
+- **Browse files.** Select **Files** to explore the project tree. Click to preview, double-click to keep a tab open, or use ⌘P to find a file by name.
+- **Search code.** In a local workspace, select **Search**, type a phrase and press Return. Click a match to jump to that line.
+- **Make small edits.** Open a local text file and choose **Edit**. Changes autosave as you type. Undo and redo also update the file on disk.
+- **Choose how to review.** Click **±** beside Terminal to open **Files Changed**. Use the curved arrow beside an unstaged block to undo that edit. Review defaults to **On demand**. Select **After agent runs** in projects where you want the review tab to open automatically.
 - **Inspect the work.** Expand a tool call, open a file, or run a command in the integrated terminal. Compare edits in a split or unified diff.
 - **Track a run.** Check the active folder, provider, session state, context usage, and reported cost without leaving the workspace.
 - **Choose a model.** Connect a supported provider or configure an OpenAI-compatible endpoint. For code edits, choose a model that supports tool calls.
@@ -31,7 +37,7 @@ The first build needs network access. The resulting app is signed locally for de
 
 ## Try a first task
 
-1. Start a new session. Click the project name below the prompt and choose **Add project**.
+1. Click the project name or **Open project** at the top of the sidebar and choose **Add project**. You can browse files before sending anything.
 2. Select a trusted repository, connect a provider, and choose a model. Keep API keys outside the checkout.
 3. Try asking **“Find the entry point for this project and trace what happens at startup. Cite the files you read and leave them unchanged.”**
 4. Expand the file reads in the timeline to check the explanation against the source.

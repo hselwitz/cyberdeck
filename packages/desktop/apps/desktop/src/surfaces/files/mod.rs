@@ -2,6 +2,8 @@
 
 pub use opencode_feature_files::*;
 
+pub(crate) mod explorer;
+pub(crate) mod workbench;
 pub(crate) mod pdf;
 pub(crate) mod pose;
 pub(crate) mod reply;
@@ -42,8 +44,31 @@ pub(crate) fn app_link_directory(app: &App, sid: &str) -> String {
 
 impl FilesHost for App {
     crate::kernel::impl_app_slot_methods!(FILES => get: files, untracked: files_untracked, mut: files_mut, touch: touch_files -> FilesPane);
+    fn session_directory(&self, id: &str) -> Option<&str> { self.workspace_directory(id) }
+
+    fn stored_folders(&self, sid: &str) -> Vec<String> {
+        let Some(dir) = workbench::local(self).filter(|_| self.workspace_id() == Some(sid)) else {return Vec::new()};
+        crate::storage::json("opencode.global.dat", &format!("cyberdeck.folders.{dir}"))
+            .and_then(|v|serde_json::from_value(v).ok()).unwrap_or_default()
+    }
+
+    fn remember_folders(&self, sid: &str) {
+        if let Some(dir) = workbench::local(self).filter(|_| self.workspace_id() == Some(sid))
+            && let Some(ws) = self.kernel.slots.untracked(&FILES).sessions.get(sid)
+        {
+            crate::storage::set_json_owned("opencode.global.dat", &format!("cyberdeck.folders.{dir}"), serde_json::json!(ws.expanded_dirs));
+        }
+    }
+
+    fn source_scroll(&self, sid: &str, path: &str, viewport: El) -> El {
+        let Some(dir) = workbench::local(self).filter(|_| self.workspace_id() == Some(sid)) else {return viewport};
+        if data::is_outside(path) {return viewport}
+        let selected = self.kernel.slots.untracked(&FILES).sessions.get(sid)
+            .and_then(|ws|ws.docs.get(path)).is_some_and(|doc|doc.selection().is_some());
+        workbench::scroll(viewport,format!("file-code-{sid}-{path}-scroll"),dir,path,selected)
+    }
     crate::kernel::delegate_app_host_methods!(
-        session_directory, draft_directory, live_server_ref, server_label_active,
+        draft_directory, live_server_ref, server_label_active,
         format_wire_error_user, read_write_json, open_external, is_composer_focused,
         is_side_focused, close_side_tab,
     );
@@ -74,6 +99,7 @@ impl FilesHost for App {
 
     fn checked_out_active_session_id(&self) -> Option<&str> {
         match &*self.route {
+            Route::Draft(_) => self.workspace_id(),
             Route::Session { server, id }
                 if !self.live()
                     || crate::servers::runtime::same_peer_key(
@@ -89,9 +115,8 @@ impl FilesHost for App {
 
     fn session_live_dir_key(&self, sid: &str) -> Option<(String, String)> {
         let srv = self.live_server_ref()?;
-        if let Some(info) = self.session_untracked(sid) {
-            return (!info.directory.is_empty())
-                .then(|| (srv.base.clone(), info.directory.as_str().to_owned()));
+        if let Some(dir) = self.workspace_directory(sid) {
+            return (!dir.is_empty()).then(|| (srv.base.clone(), dir.to_owned()));
         }
         let active = self.checkout.active_untracked();
         let mut found: Option<(&opencode_kit::servers::ServerKey, Option<String>)> = None;
@@ -283,7 +308,7 @@ impl FilesHost for App {
     }
 
     fn visible_file_tabs(&self) -> Vec<(String, String)> {
-        let Some(view_sid) = self.active_session_id() else {
+        let Some(view_sid) = self.workspace_id() else {
             return Vec::new();
         };
         let panel_sid = self.panel_root(view_sid);
@@ -357,11 +382,14 @@ impl FilesHost for App {
     }
 
     fn files_tree_shown_session(&self) -> Option<String> {
+        if self.shows_sidebar() && *self.sidebar_open && explorer::mode(self) == explorer::Mode::Files {
+            return self.workspace_id().map(str::to_owned);
+        }
         if self.narrow() {
             if !self.narrow_view().starts_with("file") {
                 return None;
             }
-            let sid = self.active_session_id()?;
+            let sid = self.workspace_id()?;
             let ws = self.kernel.slots.get(&FILES).sessions.get(sid);
             let side = self.kernel.slots.get(&crate::panels::SIDE);
             let has_open_file = side.sessions.get(self.panel_root(sid)).is_some_and(|st| {
@@ -446,6 +474,7 @@ impl FilesHost for App {
         remove_open_tab: bool,
         tx: &mut Tx,
     ) {
+        workbench::navigate(self, tab_key);
         if tab_key != data::OPEN_TAB_KEY
             && self.workspace_panes.panel_sidebar.narrow_pane
                 == crate::plugin_host::native::sidebar::NarrowPane::Sidebar
@@ -522,7 +551,7 @@ impl FilesHost for App {
     }
 
     fn opens_as_page(&self, path: &str) -> bool {
-        !data::is_outside(path) && App::opens_as_page_for_session(self, self.active_session_id(), path)
+        !data::is_outside(path) && App::opens_as_page_for_session(self, self.workspace_id(), path)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -603,6 +632,8 @@ impl Feature<App> for FilesFeature {
         builder.register_slot(&split::WORKSPACE_CODE_SPLIT);
         #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
         builder.register_slot(&FILES);
+        builder.register_slot(&explorer::EXPLORER);
+        builder.register_slot(&workbench::WORK);
         builder.register_slot(&pdf::PDF_PREVIEWS);
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("overlay.files.video")
@@ -615,6 +646,8 @@ impl Feature<App> for FilesFeature {
                 .with_key(|s, ev, tx| split::ready_module(s).is_some_and(|m| (m.key_video_overlay)(s, ev, tx))),
         );
         builder.add_setup("files.split_waker", |s, w| {
+            explorer::setup(s, w.clone());
+            workbench::setup(s);
             rune::split::set_stale_build_waker(w.clone());
             s.kernel.slots.get_or_default_mut_untracked(&split::WORKSPACE_CODE_SPLIT).set_waker(w.clone());
             #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
@@ -635,7 +668,7 @@ impl Feature<App> for FilesFeature {
         // `panels::SIDE`, while `review.poll` reads `side_open()` (`should_refresh_on_poll`).
         builder
             .schedule(crate::tick::stage::REACT_PANELS, "files.poll", |s, _, tx| {
-                crate::plugin_host::native::files::poll(s, tx)
+                explorer::poll(s) | workbench::poll(s, tx) | crate::plugin_host::native::files::poll(s, tx)
             })
             .after("review.poll");
     }

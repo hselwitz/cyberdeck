@@ -151,7 +151,7 @@ pub fn open_side_tab(
     tx: &mut Tx,
 ) {
     if !host.side_tab_on_active_server(key) { return; }
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.workspace_id().map(str::to_owned) else { return };
     open_side_tab_for_session(host, &sid, key, target_pane, preview, first);
     host.on_side_visibility_changed(tx);
 }

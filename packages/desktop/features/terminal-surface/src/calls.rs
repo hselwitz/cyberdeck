@@ -470,7 +470,7 @@ pub fn retry(host: &mut dyn TerminalSurfaceHost, ws_key: &str, tx: &mut Tx) {
         return;
     }
     host.terminal_mut().workspaces.remove(ws_key);
-    if let Some(sid) = host.active_session_id().map(str::to_owned)
+    if let Some(sid) = host.workspace_id().map(str::to_owned)
         && ops::terminal_workspace_key_for_session(host, &sid) == ws_key
     {
         crate::side_ops::first_terminal(host, tx);
@@ -480,9 +480,23 @@ pub fn retry(host: &mut dyn TerminalSurfaceHost, ws_key: &str, tx: &mut Tx) {
     tx.instant();
 }
 
+// The PTY service accepts session-shaped group IDs without a conversation.
+// Encode the full local checkout path so reopening it finds the same terminals.
+fn terminal_group(workspace: &str) -> std::borrow::Cow<'_, str> {
+    use std::fmt::Write;
+    if !workspace.starts_with('/') {
+        return workspace.into();
+    }
+    let mut group = String::from("ses_cyberdeck_");
+    for byte in workspace.bytes() {
+        let _ = write!(group, "{byte:02x}");
+    }
+    group.into()
+}
+
 /// The server's part of [`list`], off the UI thread.
 pub async fn list_now(srv: &Server, ws: String, session: &str, order: Vec<String>, active: Option<String>) -> TerminalReply {
-    let result = srv.terminal_list(session).await.map_err(|e| e.to_string());
+    let result = srv.terminal_list(&terminal_group(session)).await.map_err(|e| e.to_string());
     TerminalReply::Listed { ws, order, active, result }
 }
 
@@ -490,7 +504,7 @@ pub async fn list_now(srv: &Server, ws: String, session: &str, order: Vec<String
 pub async fn create_now(srv: &Server, ws: String, session: &str, create: TerminalCreate, l: &Launch, after: After) -> TerminalReply {
     let (create, shell) = launch(srv, l, create, None, Vec::new()).await;
     let plain = create.program().is_none();
-    let result = srv.terminal_create(session, &create).await.map_err(|e| e.to_string());
+    let result = srv.terminal_create(&terminal_group(session), &create).await.map_err(|e| e.to_string());
     TerminalReply::Created { ws, plain, shell, after, result }
 }
 
@@ -575,7 +589,7 @@ pub fn created(host: &mut dyn TerminalSurfaceHost, ws_key: &str, plain: bool, sh
     };
     if host.is_checked_out_server_routed() {
         let key = panel_key(&id);
-        let routed = |host: &dyn TerminalSurfaceHost, session: &str| host.active_session_id() == Some(session);
+        let routed = |host: &dyn TerminalSurfaceHost, session: &str| host.workspace_id() == Some(session);
         match after {
             After::Pane { session, pane } => {
                 host.show_pane_tab(&session, &key, pane, tx);

@@ -62,7 +62,7 @@ pub fn bottom_has_candidate(host: &dyn PanelsHost) -> bool {
 /// `side-column` sit cleanly above it without changing `window/panel`'s element path. `reg` is the
 /// routed session's side region, resolved once per view for this and [`bottom_dock`].
 pub fn bottom_reserve_height(host: &dyn PanelsHost, reg: Option<&ResolvedRegion>) -> f32 {
-    if host.active_session_id().is_none() || host.settings_open() {
+    if host.workspace_id().is_none() || host.settings_open() {
         return 0.0;
     }
     if let Some(reg) = reg {
@@ -155,7 +155,7 @@ fn bottom_dock_inner(
     scale: f32,
     hooks: &BottomDockHooks<'_>,
 ) -> Option<El> {
-    if host.active_session_id().is_none() || host.settings_open() {
+    if host.workspace_id().is_none() || host.settings_open() {
         reset_bottom_motion(host);
         return None;
     }

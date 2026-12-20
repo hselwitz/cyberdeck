@@ -193,7 +193,7 @@ fn ensure_loaded_for_summary(app: &App, sid: &str) {
         Some(m) => !(m.diff_has_session)(app, sid),
         None => !crate::files::split::is_failed(app),
     };
-    if app.session(sid).is_some() && should {
+    if app.workspace_directory(sid).is_some() && should {
         let id = sid.to_owned();
         let origin = ServerOrigin::capture(app);
         app.later(Box::new(move |s: &mut App, _: &mut Tx| {

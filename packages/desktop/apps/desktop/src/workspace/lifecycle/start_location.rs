@@ -190,6 +190,22 @@ impl App {
                 }
             }
         };
+        #[cfg(target_os = "macos")]
+        if matches!(action, Scratch::New) && self.live() && !no_project(self)
+            && crate::servers::runtime::is_local_sidecar(&server)
+            && option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("dev.cyberdeck.desktop")
+            && let Some(data) = std::env::var_os("XDG_DATA_HOME")
+        {
+            // Match Project.scratch on bundled servers without the optional creation endpoint.
+            use std::os::unix::fs::DirBuilderExt;
+            let dir = std::path::PathBuf::from(data).join("opencode/scratch")
+                .join(opencode_kit::client::browser_rpc::uuid_v4());
+            match std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir) {
+                Ok(()) => apply(self, dir.to_string_lossy().into_owned(), tx),
+                Err(error) => crate::status_toast::fail(self, "Could not create task".to_owned(), error.to_string()),
+            }
+            return;
+        }
         if !self.live() {
             if let Some(dir) = self.fixture_run.fixture["scratch"].as_str().map(str::to_owned) {
                 apply(self, dir, tx);

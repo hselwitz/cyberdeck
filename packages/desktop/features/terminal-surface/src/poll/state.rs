@@ -341,7 +341,7 @@ pub(super) fn sample_side_focus(host: &dyn TerminalSurfaceHost) -> Option<String
     if host.is_window_blurred() || !host.is_side_focused() || host.is_composer_focused() {
         return None;
     }
-    host.active_session_id()?;
+    host.workspace_id()?;
     let key = host.focused_pane_shown_tab()?;
     key.strip_prefix(side_ops::PLUGIN)?.strip_prefix(':')?;
     Some(key)
@@ -356,7 +356,7 @@ pub(super) fn focus_matches(
 ) -> bool {
     focus.is_some_and(|key| {
         focus_tab_id(key) == tab_id
-            && host.active_session_id().is_some_and(|sid| {
+            && host.workspace_id().is_some_and(|sid| {
                 wk.split_once('\0') == Some((ops::server_id_str(host), host.panel_root(sid)))
             })
     })
@@ -375,7 +375,7 @@ pub(super) fn active_workspace_key_untracked(host: &dyn TerminalSurfaceHost) -> 
             .get_key_value(host.story_workspace_key())
             .map(|(k, _)| k.as_str());
     }
-    let sid = host.active_session_id()?;
+    let sid = host.workspace_id()?;
     let (srv, root) = (ops::server_id_str(host), host.panel_root(sid));
     pane.workspaces
         .keys()
@@ -420,7 +420,7 @@ pub(super) fn compute_poll_stamp(
         | (u16::from(host.narrow_terminal_active()) << 10)
         | (u16::from(opencode_ui::style::touch_controls()) << 11)
         | (u16::from(host.terminal_window_visible()) << 12);
-    let sid = host.active_session_id();
+    let sid = host.workspace_id();
     let painted = PaintedTheme {
         dark,
         theme: opencode_ui::themes::active(),

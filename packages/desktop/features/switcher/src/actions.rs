@@ -35,7 +35,7 @@ pub fn open_command_search(host: &mut dyn SwitcherHost, tx: &mut Tx) {
 /// ⌘P, `file.open`: the same palette ⌘K opens over a session (`use-session-commands.tsx`).
 pub fn open_file_search(host: &mut dyn SwitcherHost, tx: &mut Tx) {
     tx.instant();
-    if let Some(sid) = host.active_session_id().map(str::to_owned) {
+    if let Some(sid) = host.workspace_id().map(str::to_owned) {
         host.ensure_workspace_files(&sid);
     }
     open_with_tx(host, SwitcherMode::All, tx);
@@ -227,7 +227,7 @@ pub fn key(host: &mut dyn SwitcherHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
-    if Bind::FileOpen.matches_tx(ev, tx) && host.active_session_id().is_some() && !host.settings_open() {
+    if Bind::FileOpen.matches_tx(ev, tx) && host.workspace_id().is_some() && !host.settings_open() {
         if host.switcher().is_open() && host.switcher().mode == SwitcherMode::All {
             tx.instant();
             close(host, true);

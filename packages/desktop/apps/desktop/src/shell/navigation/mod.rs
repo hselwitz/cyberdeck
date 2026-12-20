@@ -12,6 +12,7 @@ pub mod model;
 pub(crate) mod pin_drag;
 pub(crate) mod row;
 pub(crate) mod row_actions;
+pub(crate) mod scope;
 pub mod source;
 pub(crate) mod subagents;
 pub mod tabs;
@@ -34,6 +35,7 @@ type CellVer = (u64, u64);
 
 #[derive(PartialEq, Eq)]
 struct NavInputStamp {
+    workspace: Option<String>,
     source: CellVer,
     sessions: (u8, u64, u64),
     projects: CellVer,
@@ -620,6 +622,7 @@ pub(crate) fn read_cache_stamp(s: &App) -> NavCacheStamp {
     let settings_open = s.settings_open();
     NavCacheStamp {
         rest: NavInputStamp {
+            workspace: scope::active(s).map(|scope| scope.dir.to_owned()),
             source: tracked(&s.source),
             sessions: crate::view::sidebar::list_stamp::stamp(s),
             projects: tracked(&s.projects),

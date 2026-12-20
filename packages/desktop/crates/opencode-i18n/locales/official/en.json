@@ -123,7 +123,7 @@
   "command.prompt.stop": "Stop session",
   "command.provider.connect": "Connect an integration",
   "command.provider.connect.description": "Sign in to OpenCode or connect another model provider",
-  "command.review.toggle": "Toggle review",
+  "command.review.toggle": "Toggle workbench",
   "command.secret.set": "Set environment secret",
   "command.secret.set.description": "Store a masked API key or secret for shell commands without entering chat history",
   "command.session.archive": "Archive session",

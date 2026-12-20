@@ -25,7 +25,7 @@ fn classify_visibility_surfaces(app: &App) -> VisibilitySurfaces {
     if !(app.side_open() || Tracked::untracked(&app.fixture_run.stage).is_some()) {
         return VisibilitySurfaces::None;
     }
-    let Some(view_sid) = app.active_session_id() else {
+    let Some(view_sid) = app.workspace_id() else {
         return VisibilitySurfaces::None;
     };
     let plugins = Tracked::untracked(&app.plugins);

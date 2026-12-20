@@ -79,7 +79,7 @@ pub(super) fn render_section_rows(
     servers: &[NavServer],
     actions: &[RowAction],
 ) -> El {
-    let under_project = matches!(sec.heading, Some(SectionHeading::Project { .. }));
+    let under_project = super::scope::active(s).is_some() || matches!(sec.heading, Some(SectionHeading::Project { .. }));
     let under_server = matches!(sec.heading, Some(SectionHeading::Server { .. }));
     let size = sec.rows.len();
     let mut list = col().w_full().gap(ROW_GAP).growth(GrowthSpec { spring: GLIDE, ..GrowthSpec::default() });

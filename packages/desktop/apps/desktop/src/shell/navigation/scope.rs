@@ -1,0 +1,31 @@
+use crate::App;
+use opencode_feature_switcher::{SessionScope, SwitcherHost, SwitcherMode};
+use opencode_kit::model::Project;
+use opencode_kit::path;
+
+pub(crate) fn active(s: &App) -> Option<SessionScope<'_>> {
+    let dir = s.workspace_directory(s.workspace_id()?)?;
+    if dir.is_empty() || dir == "/" || path::is_scratch(dir) {
+        return None;
+    }
+    let session = s.active_session_id().and_then(|id| s.session_untracked(id));
+    if session.is_some_and(|info| info.is_projectless()) {
+        return None;
+    }
+    let id = project(s, dir).map(|p| p.id.as_str()).or_else(|| session.map(|info| info.project.as_str()));
+    Some(SessionScope { dir, id: id.filter(|id| !id.is_empty() && *id != "global") })
+}
+
+pub(crate) fn project<'a>(s: &'a App, dir: &str) -> Option<&'a Project> {
+    match s.active_session_id().and_then(|id| s.session_untracked(id)) {
+        Some(info) => s.project_for_session(info),
+        None => s.project_at(dir),
+    }
+}
+
+pub(crate) fn search(s: &App) -> Option<SessionScope<'_>> {
+    match s.switcher().mode {
+        SwitcherMode::Sessions | SwitcherMode::Archived | SwitcherMode::All => active(s),
+        _ => None,
+    }
+}

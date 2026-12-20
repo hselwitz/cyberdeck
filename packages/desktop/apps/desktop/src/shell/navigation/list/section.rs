@@ -70,6 +70,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
     });
     let hidden_draft = sec.collapsed
         && sec.hidden_sessions.iter().any(|(srv, id)| crate::view::sidebar::pins::session_has_draft(s, srv, id, false));
+    let scoped = super::super::scope::active(s).is_some();
     let hdr_ver = {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let mut h = DefaultHasher::new();
@@ -83,7 +84,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
             icons_ver,
             (sec.id.as_str(), sec.collapsible, sec.collapsed, sec.running, sec.hidden_mark.map(|m| m as u8), hidden_draft),
             (sec.hidden_sessions.len(), sec.rows.len()),
-            (proj_key, projectless),
+            (proj_key, projectless, scoped),
             menu_server.as_ref().map(ServerKey::as_str),
             (options, options && s.popup.open_at(super::super::customize::ANCHOR)),
         )
@@ -120,7 +121,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         // Match `packages/app/src/shell/navigation/list.tsx` (`SectionView` `leading`): project
         // avatar or server icon, followed by title and chevron.
         let leading = match heading {
-            SectionHeading::Project { project_id: Some(_), name, .. } => {
+            SectionHeading::Project { project_id: Some(_), name, .. } if !scoped => {
                 Some(el().key("avatar").size(16.0, 16.0).center().child(crate::icons::badge(s, p, proj.as_ref(), name)))
             }
             SectionHeading::Project { project_id: None, .. } if projectless => {

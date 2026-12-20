@@ -232,7 +232,11 @@ fn files_step(host: &mut dyn SwitcherHost, event: search::Event<String>, tx: &mu
                     }
                     continue;
                 };
-                let dir = host.session(&sid).map(|s| s.directory.clone()).unwrap_or_default();
+                let dir = if sid.starts_with('/') {
+                    sid
+                } else {
+                    host.session(&sid).map(|s| s.directory.to_string()).unwrap_or_default()
+                };
                 host.switcher_mut().files_fetch.request(query, move |q| async move { Reply { attempt, items: Ok(fetch_live_find(&server, &dir, &q, 100).await) } });
             }
         }

@@ -81,7 +81,7 @@ pub(super) fn restore_evicted_image(host: &mut dyn FilesHost, sid: &str, path: &
 /// hidden decodes, and evicts oldest landed hidden pictures in the active session above budget.
 /// Never writes `files_mut()` when within budget.
 pub(super) fn evict_background_images(host: &mut dyn FilesHost, visible: &[(String, String)]) -> bool {
-    let active_sid = host.active_session_id();
+    let active_sid = host.workspace_id();
     let side_open = host.side_open();
     let mut victims: Vec<(String, String)> = Vec::new();
     {

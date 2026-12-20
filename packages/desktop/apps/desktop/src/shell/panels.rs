@@ -116,7 +116,7 @@ impl PanelsHost for App {
     }
 
     fn session_directory(&self, sid: &str) -> Option<&str> {
-        self.session_untracked(sid).map(|s| s.directory.as_str())
+        self.workspace_directory(sid)
     }
 
     fn session_project_id_str(&self, sid: &str) -> Option<&str> {
@@ -131,7 +131,7 @@ impl PanelsHost for App {
     }
 
     fn session_has_header(&self, sid: &str) -> bool {
-        crate::session_state::view(self, sid) == crate::session_state::View::Session
+        self.draft_workspace() == Some(sid) || crate::session_state::view(self, sid) == crate::session_state::View::Session
     }
 
     fn sidebar_resizing(&self) -> bool {
@@ -386,6 +386,34 @@ impl App {
         pub fn find_panel(&self, plugin: &str) -> Option<PanelRegistration>;
     }
 
+    // A local checkout owns desktop resources even while its composer is still a draft.
+    // Only accept the selected directory on the checked-out local server.
+    pub(crate) fn draft_workspace(&self) -> Option<&str> {
+        let Route::Draft(id) = &*self.route else { return None };
+        let tab = self.tab(id)?;
+        let active = crate::servers::runtime::active(self);
+        let dir = tab.directory.as_str();
+        (crate::servers::runtime::is_local_sidecar(active)
+            && crate::servers::runtime::same_peer_key(&tab.server, active)
+            && dir.starts_with('/') && dir != "/" && dir != self.home.as_str()
+            && !self.draft_creates()).then_some(dir)
+    }
+
+    pub(crate) fn workspace_id(&self) -> Option<&str> {
+        self.active_session_id().or_else(|| self.draft_workspace())
+    }
+
+    pub(crate) fn workspace_directory(&self, id: &str) -> Option<&str> {
+        if id.starts_with('/') {
+            return self.draft_workspace().or_else(|| {
+                let session = self.active_session_id()?;
+                let root = root_cache::resolve(self, session);
+                self.session_untracked(root).map(|info| info.directory.as_str())
+            }).filter(|dir| *dir == id);
+        }
+        self.session_untracked(id).map(|s| s.directory.as_str())
+    }
+
     pub fn active_session_id(&self) -> Option<&str> {
         match &*self.route {
             Route::Session { id, .. } => Some(id.as_str()),
@@ -397,14 +425,28 @@ impl App {
     /// that root, so a subagent's page shows its parent's tabs and a tab picked there is the
     /// parent's too (official `session-layout.ts` `panelKey`, opencode#65957).
     pub fn panel_session_id(&self) -> Option<&str> {
-        self.active_session_id().map(|id| self.panel_root(id))
+        self.workspace_id().map(|id| self.panel_root(id))
     }
 
     /// [`Self::panel_session_id`] for session `sid` of the server the window works against
     /// (official `host-apis.tsx` `panelSessionID`: the root of the tab that holds it). A session
     /// whose parents aren't loaded, or whose root has no tab, keeps its own.
     pub fn panel_root<'a>(&'a self, sid: &'a str) -> &'a str {
-        root_cache::resolve(self, sid)
+        if sid.starts_with('/') {
+            return sid;
+        }
+        let root = root_cache::resolve(self, sid);
+        // Reuse the checkout strip after the first send. Existing session layouts take priority.
+        if crate::servers::runtime::is_local_sidecar(crate::servers::runtime::active(self))
+            && let Some(side) = self.kernel.slots.try_untracked(&SIDE)
+            && !side.sessions.contains_key(root)
+            && let Some(info) = self.session_untracked(root)
+            && info.directory.starts_with('/')
+            && side.sessions.contains_key(info.directory.as_str())
+        {
+            return info.directory.as_str();
+        }
+        root
     }
 
     /// Whether session `sid`'s side panel is the one on the page (`AppEnv::panel_shows`).
@@ -483,7 +525,7 @@ impl App {
         let clean = self.kernel.slots.untracked(&fast_keys::PANELS_POLL_CLEAN);
         let mut pre_static_key: Option<u64> = None;
         let mut pre_fk: Option<fast_keys::PanelsPollFastKey> = None;
-        if self.active_session_id().is_none() {
+        if self.workspace_id().is_none() {
             trim_panel_root_cache(self, rune::Tracked::untracked(&self.tabs).is_empty());
         } else if side_quiet(self) {
             if let Some((previous, generation)) = clean.current.get()
@@ -761,7 +803,7 @@ impl Feature<App> for PanelsFeature {
                 |s, tx| s.toggle_side_region(tx),
             )
             .bind_id(Bind::SideToggle.id())
-            .when(|s| s.in_root_session() && !s.narrow()),
+            .when(|s| !s.narrow() && !s.settings_open() && (s.in_root_session() || s.draft_workspace().is_some())),
         );
         focus::register(builder);
         builder.schedule(

@@ -140,7 +140,7 @@ pub fn side_region<H: PanelsHost + 'static>(
                 &mut body_key_buf,
                 &mut body_key_owned,
                 "side-body-",
-                host.active_session_id().unwrap_or("none"),
+                host.workspace_id().unwrap_or("none"),
             );
             let measured = if !prep.col_open {
                 side.col_drag_h.get()

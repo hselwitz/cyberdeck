@@ -93,7 +93,7 @@ pub(super) fn prepare_side_frame(
     let prev_slot_laid_w = host.side().live_size.side_slot_laid_w.replace(laid_w);
     let window_resized =
         zoomed_w > 0.0 && prev_slot_laid_w > 0.0 && (laid_w - prev_slot_laid_w).abs() > 0.01;
-    let on_session = host.active_session_id().is_some() && !host.settings_open();
+    let on_session = host.workspace_id().is_some() && !host.settings_open();
     let w = side_width(host, laid_w);
     let col_open = on_session && side_open(host) && w > 0.0;
     let in_strip = toggle_in_strip(host);

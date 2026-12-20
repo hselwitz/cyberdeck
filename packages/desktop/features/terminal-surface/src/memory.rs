@@ -75,7 +75,7 @@ fn active_workspace(host: &dyn TerminalSurfaceHost) -> Option<&TerminalWorkspace
     if host.is_story_stage() {
         return pane.workspaces.get(host.story_workspace_key());
     }
-    let sid = host.active_session_id()?;
+    let sid = host.workspace_id()?;
     let srv = ops::server_id_str(host);
     let root = host.panel_root(sid);
     pane.workspaces

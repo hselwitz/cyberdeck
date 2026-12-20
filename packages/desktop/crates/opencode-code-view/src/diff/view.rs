@@ -48,6 +48,8 @@ pub fn default_file_header(p: &Pal, path: &str, status: FileStatus, adds: usize,
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border).border_layout().child(title).child(counts)
 }
 
+type RowAction<S> = Rc<dyn Fn(&S, DiffRowMeta, El) -> El>;
+
 #[allow(clippy::type_complexity)]
 pub struct DiffViewer<S> {
     key: String,
@@ -58,12 +60,18 @@ pub struct DiffViewer<S> {
     overview: bool,
     on_fetch_text: Option<Rc<dyn Fn(&mut S, usize)>>,
     file_counts: Option<FileCounts<S>>,
+    action: Option<RowAction<S>>,
     notes: Option<Rc<dyn LineNotes<S>>>,
 }
 
 impl<S: 'static> DiffViewer<S> {
     pub fn new(key: impl Into<String>, get: impl Fn(&S) -> &DiffDocState + 'static, get_mut: impl Fn(&mut S) -> &mut DiffDocState + 'static) -> Self {
-        Self { key: key.into(), get: Rc::new(get), get_mut: Rc::new(get_mut), sticky_headers: true, whole: false, overview: false, on_fetch_text: None, file_counts: None, notes: None }
+        Self { key: key.into(), get: Rc::new(get), get_mut: Rc::new(get_mut), sticky_headers: true, whole: false, overview: false, on_fetch_text: None, file_counts: None, action: None, notes: None }
+    }
+
+    pub fn row_action(mut self, action: impl Fn(&S, DiffRowMeta, El) -> El + 'static) -> Self {
+        self.action = Some(Rc::new(action));
+        self
     }
 
     pub fn notes(mut self, notes: Rc<dyn LineNotes<S>>) -> Self { self.notes = Some(notes); self }
@@ -116,7 +124,9 @@ impl<S: 'static> DiffViewer<S> {
                     (0..st.files().len()).map(|f| dv.annotation_gutter_w(&st.state, f)).collect(),
                 ),
             };
-            dv = bind_notes_hooks(dv, s, *p, get.clone(), notes, gutters);
+            dv = bind_notes_hooks(dv, s, *p, get.clone(), notes, gutters, self.action);
+        } else if let Some(action) = self.action {
+            dv = dv.decorate_row(move |s, meta, line| action(s, meta, line));
         }
         let root = dv.build(s, &k);
         let root = match self.notes.clone() {
@@ -193,7 +203,7 @@ impl NoteGutters {
     }
 }
 
-fn bind_notes_hooks<S: 'static>(dv: DiffView<S>, s: &S, pal: Pal, get: Get<S>, notes: Rc<dyn LineNotes<S>>, gutters: NoteGutters) -> DiffView<S> {
+fn bind_notes_hooks<S: 'static>(dv: DiffView<S>, s: &S, pal: Pal, get: Get<S>, notes: Rc<dyn LineNotes<S>>, gutters: NoteGutters, action: Option<RowAction<S>>) -> DiffView<S> {
     let quiet = notes.plus_quiet(s);
     let (sg, sn, cg, cn, mg, mn) = (get.clone(), notes.clone(), get.clone(), notes.clone(), get.clone(), notes.clone());
     dv.touch_select_code(true)
@@ -212,6 +222,7 @@ fn bind_notes_hooks<S: 'static>(dv: DiffView<S>, s: &S, pal: Pal, get: Get<S>, n
         })
         .marked_line(move |s: &S, f, side, line| (mg)(s).files().get(f).is_some_and(|file| mn.commented(s, file.path(), side, line)))
         .decorate_row(move |s: &S, meta: DiffRowMeta, row_el: El| {
+            let row_el = if let Some(action) = &action { action(s, meta, row_el) } else { row_el };
             decorate_notes_row::<S>(s, &pal, (get)(s), notes.as_ref(), meta, gutters.width(meta.file), row_el)
         })
 }

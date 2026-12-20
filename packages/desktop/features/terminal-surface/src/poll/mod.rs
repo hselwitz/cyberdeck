@@ -130,7 +130,7 @@ fn sync_terminal_mounts(host: &mut dyn TerminalSurfaceHost, now_secs: f64) -> bo
     let window_visible = host.terminal_window_visible();
     let narrow_active = host.narrow_terminal_active();
     let connection = host.terminal_untracked().connections;
-    let active_root = host.active_session_id().map(|id| host.panel_root(id));
+    let active_root = host.workspace_id().map(|id| host.panel_root(id));
     let active_wk = active_workspace_key_untracked(host);
     let needs_sync = host.terminal_untracked().workspaces.iter().any(|(wk, ws)| {
         let (on_srv, is_active) = ws_mount_flags(wk, active_srv, active_root, active_wk);
@@ -487,7 +487,7 @@ pub fn poll_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
     // A session whose strip holds terminal tabs loads its terminals, so the tabs can show.
     if active_workspace_key_untracked(host).is_none()
         && !host.is_story_stage()
-        && let Some(id) = host.active_session_id()
+        && let Some(id) = host.workspace_id()
         && host.session_has_terminal_tabs(id)
         && !ops::waits_for_folder(host, id)
         && let Some(wk) = ops::active_terminal_workspace_key(host)

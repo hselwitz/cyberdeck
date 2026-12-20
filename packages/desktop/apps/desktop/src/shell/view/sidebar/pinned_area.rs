@@ -90,6 +90,7 @@ struct VerticalPinCtx<'a> {
     locale_id: &'static str,
     rtl: bool,
     hover_none: bool,
+    scoped: bool,
     show_hints: bool,
     menu_on: Option<&'a Target>,
 }
@@ -99,7 +100,24 @@ pub(crate) fn vertical_with_nav(s: &App, p: &Pal, divider: bool, nav_order: &[St
     if !has_visible_items(s) {
         return None;
     }
-    let items = pins::visible_items(s);
+    let mut items = pins::visible_items(s);
+    let scope = crate::shell::navigation::scope::active(s);
+    if let Some(scope) = scope {
+        let included = |r: &PinRef| {
+            &r.server == crate::servers::runtime::active(s)
+                && s.session_untracked(&r.session_id).is_some_and(|info| scope.includes(s, info))
+        };
+        items.retain_mut(|item| match item {
+            PinItem::Session(r) => included(r),
+            PinItem::Group(g) => {
+                g.sessions.retain(included);
+                !g.sessions.is_empty()
+            }
+        });
+        if items.is_empty() {
+            return None;
+        }
+    }
     // Keep enclosing `sidebar-list` subscribed to async project-icon loads even on per-row hits.
     let _ = &*s.appearance_state.icons;
     let menus = s.kernel.slots.get(&crate::session_menu::MENUS);
@@ -113,6 +131,7 @@ pub(crate) fn vertical_with_nav(s: &App, p: &Pal, divider: bool, nav_order: &[St
         locale_id: opencode_i18n::locale().id(),
         rtl: opencode_i18n::direction() == opencode_i18n::Direction::Rtl,
         hover_none: session_view::style::hover_none(),
+        scoped: scope.is_some(),
         show_hints: crate::tab_hints::shown(s),
         menu_on: menus.on.as_ref(),
     };
@@ -269,7 +288,8 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], ctx: Ver
                 }
                 open_pin_menu(s, &pin_ctx, press, tx);
             })
-            .child(el().size(16.0, 16.0).center().child(avatar))
+            .children((!ctx.scoped || (ctx.show_hints && d.shortcut.is_some()))
+                .then(|| el().size(16.0, 16.0).center().child(avatar)))
             .child(title_el);
         if d.muted || show_draft {
             item = item.description(super::pins::row_description(d.status, d.muted, show_draft));
@@ -291,7 +311,7 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], ctx: Ver
     });
     let mut h = DefaultHasher::new();
     (
-        (ctx.pal_key, ctx.icons_ver, ctx.scale_bits, ctx.locale_id),
+        (ctx.pal_key, ctx.icons_ver, ctx.scale_bits, ctx.locale_id, ctx.scoped),
         (
             r.server.as_str(),
             r.session_id.as_str(),

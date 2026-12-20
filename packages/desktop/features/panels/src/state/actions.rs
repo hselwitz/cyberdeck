@@ -115,7 +115,7 @@ pub fn show_pane_tab<H: PanelsHost, R>(host: &mut H, tx: &mut Tx, show: impl FnO
 /// (a subagent draws on its root's strip, and Desktop's panels get the routed session:
 /// `panels.tsx` `panelInput(view)`), else the strip's own.
 fn view_session(host: &dyn PanelsHost, strip: &str) -> String {
-    match host.active_session_id() {
+    match host.workspace_id() {
         Some(routed) if host.panel_session_id() == Some(strip) => routed.to_owned(),
         _ => strip.to_owned(),
     }
@@ -366,7 +366,7 @@ fn toggle_side_region_inner(host: &mut dyn PanelsHost, tx: &mut Tx, from_toggle:
 /// Whether the server hasn't listed the routed session yet (a subagent's page at launch): what a
 /// plugin keeps for it can't be read, so the tabs it lists for it aren't known.
 pub fn routed_unlisted(host: &dyn PanelsHost) -> bool {
-    host.is_live() && host.active_session_id().is_some_and(|id| host.session_directory(id).is_none_or(str::is_empty))
+    host.is_live() && host.workspace_id().is_some_and(|id| host.session_directory(id).is_none_or(str::is_empty))
 }
 
 pub fn sync_empty_side(host: &mut dyn PanelsHost, defer_route_settle: bool) -> bool {

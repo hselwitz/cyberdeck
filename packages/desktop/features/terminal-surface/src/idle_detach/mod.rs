@@ -216,7 +216,7 @@ pub(crate) fn active_workspace_key_ref(host: &dyn TerminalSurfaceHost) -> Option
         let key = host.story_workspace_key();
         return pane.workspaces.get_key_value(key).map(|(k, _)| k.as_str());
     }
-    let sid = host.active_session_id()?;
+    let sid = host.workspace_id()?;
     let srv = ops::server_id_str(host);
     let root = host.panel_root(sid);
     pane.workspaces

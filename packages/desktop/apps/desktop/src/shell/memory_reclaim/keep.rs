@@ -147,6 +147,11 @@ pub(super) fn collect_all_kept(
             }
         });
     }
+    // A prompt-free checkout can own a visible Files Changed tab.
+    if let Some(dir) = s.draft_workspace() {
+        kept_ids.insert(dir.to_owned());
+        if need_dirs { keep_dirs.insert(crate::review::dir_key(dir)); }
+    }
     (kept_ids, keep_dirs)
 }
 
@@ -155,12 +160,14 @@ pub(super) fn stale_slot_keys(s: &App, kept: &HashSet<String>) -> (Vec<String>, 
 }
 
 pub(crate) fn stale_slot_keys_impl(s: &App, kept: &HashSet<String>) -> (Vec<String>, Vec<String>) {
+    let draft = s.draft_workspace();
     let review_gone = s.kernel.slots.try_untracked(&crate::review::REVIEW)
-        .map_or_else(Vec::new, |r| r.sessions.keys().filter(|id| !kept.contains(*id)).cloned().collect());
+        .map_or_else(Vec::new, |r| r.sessions.keys().filter(|id| draft != Some(id.as_str()) && !kept.contains(*id)).cloned().collect());
     let files_gone = s.kernel.slots.try_untracked(&files::FILES).map_or_else(Vec::new, |f| {
+        // The visible checkout can own a tree without a session or a conversation tab.
         let mut gone = Vec::new();
         for id in f.sessions.keys().map(String::as_str).chain(files::watch::holder_sessions(&f.watches)) {
-            if !kept.contains(id) && !gone.iter().any(|g| g == id) {
+            if draft != Some(id) && !kept.contains(id) && !gone.iter().any(|g| g == id) {
                 gone.push(id.to_owned());
             }
         }

@@ -223,7 +223,7 @@ pub fn reply_code_links(host: &dyn FilesHost, session: &str, body: &str, live: b
         return None;
     }
     let server = host.live_server()?;
-    let sid = if session.is_empty() { host.active_session_id()? } else { session };
+    let sid = if session.is_empty() { host.workspace_id()? } else { session };
     let codes = candidates(body);
     if codes.is_empty() {
         return None;
@@ -382,7 +382,7 @@ fn open_directory_link(host: &mut dyn FilesHost, sid: &str, dir_path: &str, tx: 
 
 /// The side region's Open file picker, its filter holding `query` (`renderer.tsx` `openPicker`).
 pub fn open_file_picker(host: &mut dyn FilesHost, query: &str, tx: &mut Tx) {
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.workspace_id().map(str::to_owned) else { return };
     crate::ops::ensure_workspace_files(host, &sid);
     {
         let pane = host.files_mut();

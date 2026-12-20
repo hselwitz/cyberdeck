@@ -135,10 +135,13 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
 
     /// Working directory of session `sid`, if loaded.
     fn session_directory(&self, sid: &str) -> Option<&str>;
+    fn stored_folders(&self, _sid: &str) -> Vec<String> { Vec::new() }
+    fn remember_folders(&self, _sid: &str) {}
+    fn source_scroll(&self, _sid: &str, _path: &str, viewport: El) -> El { viewport }
     /// Active session ID only when the routed session belongs to the currently checked-out server
     /// (outside live mode, equivalent to [`opencode_kernel::AppEnv::active_session_id`]).
     fn checked_out_active_session_id(&self) -> Option<&str> {
-        self.active_session_id()
+        self.workspace_id()
     }
     /// Live `(server_base, directory)` for session `sid`, checking the checked-out server first
     /// and then unambiguous parked server halves (`None` when absent, empty, or ambiguous).

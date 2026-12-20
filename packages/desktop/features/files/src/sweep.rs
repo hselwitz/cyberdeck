@@ -171,7 +171,7 @@ pub fn sweep_files(host: &mut dyn FilesHost, mode: FilesSweepMode) -> bool {
     }
     let side_open = host.side_open();
     let is_live = host.is_live();
-    let active_sid = host.active_session_id().map(str::to_owned);
+    let active_sid = host.workspace_id().map(str::to_owned);
     let doc_budget = if !files_visible {
         CLOSED_DOC_BUDGET
     } else {

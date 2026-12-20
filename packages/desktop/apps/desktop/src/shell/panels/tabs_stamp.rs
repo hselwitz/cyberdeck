@@ -93,7 +93,7 @@ pub(super) fn panel_tabs_stamp(app: &App) -> u64 {
     let (slots, mut h, active_sid) = (
         &app.kernel.slots,
         DefaultHasher::new(),
-        app.active_session_id(),
+        app.workspace_id(),
     );
     let (panel_sid, plugins) = (
         active_sid.map(|id| app.panel_root(id)),

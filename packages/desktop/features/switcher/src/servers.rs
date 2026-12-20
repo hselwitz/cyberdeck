@@ -229,7 +229,7 @@ pub fn tag(host: &dyn SwitcherHost, key: &ServerKey, servers: usize) -> Option<S
 /// that the window has a half of.
 pub(crate) fn open(host: &mut dyn SwitcherHost) -> Vec<Remote> {
     let mode = host.switcher().mode;
-    if !matches!(mode, SwitcherMode::All | SwitcherMode::Sessions | SwitcherMode::Archived | SwitcherMode::QuickOpen) || host.live_server().is_none() {
+    if host.session_scope().is_some() || !matches!(mode, SwitcherMode::All | SwitcherMode::Sessions | SwitcherMode::Archived | SwitcherMode::QuickOpen) || host.live_server().is_none() {
         return Vec::new();
     }
     let asked = Listed::asked(mode);

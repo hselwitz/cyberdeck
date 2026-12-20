@@ -7,6 +7,26 @@ use crate::entries::{Action, Entry, Listed, MATCHES, RECENT, RECENT_SESSIONS, co
 use crate::search_index::{self, Scope};
 use crate::{SwitcherHost, SwitcherMode, is_automation, title_of};
 
+/// Project IDs include linked worktrees. Unregistered folders and "global" share
+/// no useful ID, so they can only match by directory.
+#[derive(Clone, Copy, Hash)]
+pub struct SessionScope<'a> {
+    pub dir: &'a str,
+    pub id: Option<&'a str>,
+}
+
+impl SessionScope<'_> {
+    pub fn matches(self, dir: &str, id: Option<&str>) -> bool {
+        use opencode_kit::path;
+        (self.id.is_some() && self.id == id) || path::same(path::trim(self.dir), path::trim(dir))
+    }
+
+    pub fn includes(self, host: &dyn SwitcherHost, session: &SessionInfo) -> bool {
+        let id = host.project_for_session(session).map_or(session.project.as_str(), |p| p.id.as_str());
+        self.matches(&session.directory, Some(id))
+    }
+}
+
 /// Parses a direct session ID query (raw `ses_...` or `@session:ses_...`) for command-palette
 /// and session-search lookup inputs (`packages/util/src/session-mention.ts::parseSessionID`,
 /// `opencode#67779`).
@@ -78,7 +98,15 @@ pub(crate) fn session_matches(host: &dyn SwitcherHost, q: &str, group: &'static 
         Listed::Archived => Scope::Palette { archived: true },
         Listed::Both => Scope::Sessions,
     };
-    let cached_hits = search_index::find_sessions_cached(host, scope, q, limit);
+    // A global recent or top-K cutoff could discard every session in a smaller
+    // project. Rank the project's roots together with its server hits below.
+    let workspace = host.session_scope();
+    let includes = |s: &SessionInfo| workspace.is_none_or(|w| w.includes(host, s));
+    let cached_hits = if workspace.is_some() {
+        Default::default()
+    } else {
+        search_index::find_sessions_cached(host, scope, q, limit)
+    };
     let mut loaded_by_id: HashMap<&str, LoadedSlot<'_>> = HashMap::new();
     if !cached_hits.is_empty() && !sw.loaded.is_empty() {
         loaded_by_id.reserve(sw.loaded.len());
@@ -108,18 +136,23 @@ pub(crate) fn session_matches(host: &dyn SwitcherHost, q: &str, group: &'static 
             if !(exact || (s.parent.is_none() && listed.has(s.is_archived()) && contains_fold(&s.id, &needle))) {
                 continue;
             }
-            if hit_ids.insert(s.id.as_str()) {
+            if includes(s) && hit_ids.insert(s.id.as_str()) {
                 let score = if exact { i32::MAX } else { 0 };
                 hits.push((score, host.session_active_ms(s), s));
             }
         }
     }
     // The server's finds are few: ranked here, against the same scores.
-    let found: Vec<&SessionInfo> = sw
-        .loaded
-        .iter()
-        .filter(|s| listed.has(s.is_archived()) && search_index::search_session(host, &s.id).is_none() && !hit_ids.contains(s.id.as_str()))
-        .collect();
+    let found: Vec<&SessionInfo> = if workspace.is_some() {
+        crate::merged_roots(host.sessions(), &sw.loaded)
+            .into_iter()
+            .filter(|s| s.parent.is_none() && listed.has(s.is_archived()) && !hit_ids.contains(s.id.as_str()) && includes(s))
+            .collect()
+    } else {
+        sw.loaded.iter()
+            .filter(|s| listed.has(s.is_archived()) && search_index::search_session(host, &s.id).is_none() && !hit_ids.contains(s.id.as_str()))
+            .collect()
+    };
     if !found.is_empty() {
         if needle.is_empty() {
             hits.extend(found.iter().filter(|s| !is_automation(&s.title)).map(|s| (0, host.session_active_ms(s), *s)));
@@ -152,6 +185,7 @@ pub(crate) fn session_matches(host: &dyn SwitcherHost, q: &str, group: &'static 
     for r in fulltext.iter() {
         if !hit_ids.contains(r.session.as_str())
             && let Some(s) = search_index::search_session(host, &r.session).or(r.fallback.as_ref())
+            && includes(s)
         {
             hit_ids.insert(s.id.as_str());
             hits.push((0, host.session_active_ms(s), s));

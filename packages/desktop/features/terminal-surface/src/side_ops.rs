@@ -314,7 +314,7 @@ pub fn terminal_focus(host: &dyn TerminalSurfaceHost) -> Option<(String, String)
     if !host.is_side_focused() || host.is_composer_focused() {
         return None;
     }
-    let sid = host.active_session_id()?;
+    let sid = host.workspace_id()?;
     let wk = ops::terminal_workspace_key_for_session(host, sid);
     if let Some(key) = host.focused_pane_shown_tab() {
         let id = key.strip_prefix(PLUGIN)?.strip_prefix(':')?;
@@ -350,7 +350,7 @@ pub fn poll_asked(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
     | Asked::First { server, session }) = &asked;
     if !host.is_checked_out_server_routed()
         || server.as_str() != ops::server_id_str(host)
-        || host.active_session_id() != Some(session.as_str())
+        || host.workspace_id() != Some(session.as_str())
     {
         host.terminal_mut().asked = None;
         return false;
@@ -371,7 +371,7 @@ pub fn poll_asked(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) -> bool {
 /// Starts the routed session's first terminal when it has none and this window may (the narrow
 /// window's Terminal view); with its terminals still being listed, once they are.
 pub fn first_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) {
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.workspace_id().map(str::to_owned) else { return };
     let wk = ops::terminal_workspace_key_for_session(host, &sid);
     if !ops::waits_for_folder(host, &sid) {
         persist::ensure_terminal_workspace_hydrated(host, &wk);
@@ -390,7 +390,7 @@ pub fn first_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) {
 /// Starts a terminal in the routed session and opens its tab, in `pane` or beside its other
 /// terminals (Desktop's `create`).
 pub fn create_terminal_tab(host: &mut dyn TerminalSurfaceHost, pane: Option<PaneTarget>, tx: &mut Tx) {
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.workspace_id().map(str::to_owned) else { return };
     if ops::waits_for_folder(host, &sid) {
         let server = ops::server_id_str(host).to_owned();
         host.terminal_mut().asked = Some(Asked::Create { server, session: sid, pane });
@@ -415,7 +415,7 @@ pub fn create_terminal_tab(host: &mut dyn TerminalSurfaceHost, pane: Option<Pane
 /// `terminal.toggle` (⌃`): a new terminal when the session has none; its active terminal's
 /// pane hides while that tab shows; otherwise the tab opens and shows.
 pub fn toggle_terminal(host: &mut dyn TerminalSurfaceHost, tx: &mut Tx) {
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.workspace_id().map(str::to_owned) else { return };
     if ops::waits_for_folder(host, &sid) {
         let server = ops::server_id_str(host).to_owned();
         host.terminal_mut().asked = Some(Asked::Toggle { server, session: sid });

@@ -83,6 +83,10 @@ impl<S: 'static> CodeViewer<S> {
     }
 
     pub fn build(self, s: &S, p: &Pal) -> El {
+        self.build_with_scroll(s, p, std::convert::identity)
+    }
+
+    pub fn build_with_scroll(self, s: &S, p: &Pal, decorate: impl FnOnce(El) -> El) -> El {
         let st = (self.get)(s);
         let look = CodeLook::new(p);
 
@@ -176,7 +180,7 @@ impl<S: 'static> CodeViewer<S> {
                 .is_none_or(|n| n.pose_quiet(s, st.path()))
         });
         let root = wrap_scroll(
-            root_key, scroll_key, wrap, gutter_w, p, bar, list, view_get, view_mut, pose,
+            root_key, scroll_key, wrap, gutter_w, p, bar, list, view_get, view_mut, pose, decorate,
         );
         match inner.v.notes.clone() {
             Some(notes) => root.on_pointer_move_local(move |s: &mut S, _, tx: &mut Tx| notes.pointer_moved(s, tx)),
@@ -302,6 +306,7 @@ fn wrap_scroll<S: 'static>(
     get: Rc<dyn Fn(&S) -> &CodeDocState>,
     get_mut: Rc<dyn Fn(&mut S) -> &mut CodeDocState>,
     pose: PoseRoute,
+    decorate: impl FnOnce(El) -> El,
 ) -> El {
     let scroll = col()
         .key(scroll_key)
@@ -318,6 +323,8 @@ fn wrap_scroll<S: 'static>(
             }
         })
         .scroll(ScrollSpec { stick_bottom: false });
+    // Styled bars wrap the viewport. Observe the scrolling element itself.
+    let scroll = decorate(scroll);
     let scroll = if wrap {
         // `El::retained_layer` goes on before `scroll_bar_styled` registers the native scroll
         // chrome, as Files HTML's certified view does.

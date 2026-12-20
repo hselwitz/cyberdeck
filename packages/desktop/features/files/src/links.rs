@@ -203,7 +203,7 @@ pub fn click_reply_link(host: &mut dyn FilesHost, href: &str, click: ReplyFileCl
     if host.plugin_open_link(href, tx) {
         return;
     }
-    if let Some(sid) = host.active_session_id().map(str::to_owned) {
+    if let Some(sid) = host.workspace_id().map(str::to_owned) {
         if click == ReplyFileClick::FileManager && reveal_reply_file(host, &sid, href) {
             return;
         }
@@ -252,7 +252,7 @@ fn open_middle_link(host: &mut dyn FilesHost, href: &str, tx: &mut Tx) {
         .iter()
         .any(|s| href.get(..s.len()).is_some_and(|p| p.eq_ignore_ascii_case(s)));
     if web {
-        let sid = host.active_session_id().map(str::to_owned);
+        let sid = host.workspace_id().map(str::to_owned);
         open_web(host, sid.as_deref(), href, false, tx);
     }
 }

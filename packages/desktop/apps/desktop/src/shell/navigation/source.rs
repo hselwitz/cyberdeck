@@ -560,7 +560,7 @@ pub(super) fn resolve_selected(s: &App) -> Option<String> {
     let visible_keys: FxHashSet<ServerKey> =
         crate::servers::registry::visible(s).into_iter().map(|e| e.key()).collect();
     let server_included = |key: &ServerKey| -> bool {
-        !(key.is_sidecar() && local_disabled)
+        (super::scope::active(s).is_none() || key == here) && !(key.is_sidecar() && local_disabled)
             && !(hidden_servers.contains(key) && !visible_keys.contains(key))
             && !crate::servers::runtime::signed_out(key)
     };
@@ -573,13 +573,14 @@ pub(super) fn resolve_selected(s: &App) -> Option<String> {
 /// `NEW_NAV` cache so sidebar rebuilds on 1,500+ sessions avoid cloning unchanged strings or
 /// re-running O(|sessions| * |tabs|) status scans.
 pub fn collect_input(s: &App) -> ViewInput {
+    let scope = super::scope::active(s);
     let here = crate::servers::runtime::active(s).clone();
     let local_disabled = crate::servers::local_server_disabled();
     let hidden_servers = crate::projects::home::hidden();
     let visible_entries = crate::servers::registry::visible(s);
     let visible_keys: FxHashSet<ServerKey> = visible_entries.iter().map(|e| e.key()).collect();
     let server_included = |key: &ServerKey| -> bool {
-        !(key.is_sidecar() && local_disabled)
+        (scope.is_none() || key == &here) && !(key.is_sidecar() && local_disabled)
             && !(hidden_servers.contains(key) && !visible_keys.contains(key))
             && !crate::servers::runtime::signed_out(key)
     };
@@ -725,7 +726,9 @@ pub fn collect_input(s: &App) -> ViewInput {
             let Some(&t) = draft_tabs.get(id.as_str()) else {
                 continue;
             };
-            if !server_included(&t.server) {
+            if !server_included(&t.server)
+                || scope.is_some_and(|w| !w.matches(&t.directory, s.project_at(&t.directory).map(|p| p.id.as_str())))
+            {
                 continue;
             }
             // Single-line draft preview (`packages/app/src/shell/navigation/source.ts:146`).
@@ -763,7 +766,10 @@ pub fn collect_input(s: &App) -> ViewInput {
 
     let selected = resolve_selected_with(s, &here, show_subagents, &server_included);
 
-    sessions.retain(|row| !crate::plugin_host::services::session::owners::is_hidden(s, &row.id));
+    sessions.retain(|row| {
+        scope.is_none_or(|w| w.matches(&row.directory, row.project_id.as_deref()))
+            && !crate::plugin_host::services::session::owners::is_hidden(s, &row.id)
+    });
     for row in &mut sessions {
         if let Some(badge) = crate::plugin_host::services::session::owners::badge_of(s, &row.id) {
             let next = format!("{} [{badge}]", row.title);

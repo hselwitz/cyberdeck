@@ -95,9 +95,10 @@ pub(crate) struct ReviewSweepPlan {
 fn active_session_dir_server(s: &App) -> (Option<String>, Option<String>, Option<String>) {
     let active_session = match Tracked::untracked(&s.route) {
         Route::Session { id, .. } => Some(id.clone()),
-        _ => None,
+        _ => s.draft_workspace().map(str::to_owned),
     };
     let active_dir = active_session.as_deref().and_then(|sid| {
+        if s.draft_workspace() == Some(sid) { return Some(sid.to_owned()); }
         Tracked::untracked(&s.sessions)
             .iter()
             .find(|sess| sess.id == sid && !sess.directory.is_empty())
@@ -359,10 +360,7 @@ pub(crate) fn prune_files_impl(s: &mut App, mode: SweepMode) {
     let should_sweep = match s.kernel.slots.try_untracked(&crate::files::FILES) {
         Some(pane) if !pane.sessions.is_empty() => {
             let files_visible = s.files_visible();
-            let active_sid = match Tracked::untracked(&s.route) {
-                Route::Session { id, .. } => Some(id.as_str()),
-                _ => None,
-            };
+            let active_sid = s.workspace_id();
             let is_live = matches!(*Tracked::untracked(&s.source), Source::Live { .. });
             pane.has_prunable_files(files_mode, files_visible, active_sid, is_live)
         }

@@ -268,7 +268,7 @@ fn matching_session<'a>(
     sid: &str,
 ) -> Option<&'a crate::files::SessionFiles> {
     let server_base = app.live_server_ref().map(|s| s.base.as_str());
-    let dir = app.session_untracked(sid).map(|i| i.directory.as_str());
+    let dir = app.workspace_directory(sid);
     files
         .sessions
         .get(sid)
@@ -318,7 +318,7 @@ fn queue_doc_load_if_needed(
             return;
         }
         tx.instant();
-        let dir = s.session_untracked(&id).map(|i| i.directory.as_str());
+        let dir = s.workspace_directory(&id);
         if s.kernel
             .slots
             .untracked(&crate::files::FILES)
@@ -448,6 +448,7 @@ fn document(ctx: &mut HostCtx<'_>, sid: &str, path: &str, tab_scoped: bool) -> V
 /// The session a tree of `directory` reads: the routed one when it's there (or no folder is
 /// given), else the first session open in it.
 fn session_for(app: &App, directory: &str) -> Option<String> {
+    if let Some(dir) = app.draft_workspace().filter(|d| directory.is_empty() || directory == *d) {return Some(dir.to_owned())}
     let page = app.active_session_id();
     let routed = page.and_then(|id| app.session(id));
     if let Some(s) = routed.filter(|s| directory.is_empty() || s.directory == directory) {

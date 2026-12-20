@@ -29,7 +29,7 @@ pub fn peek_resolved_side_region(side: &SideState) -> Option<Rc<ResolvedRegion>>
 pub fn resolve_side_region(host: &dyn PanelsHost) -> Option<Rc<ResolvedRegion>> {
     let mut h = DefaultHasher::new();
     let root_sid = host.panel_session_id();
-    let view_sid = host.active_session_id();
+    let view_sid = host.workspace_id();
     let view_dir = view_sid.and_then(|id| host.session_directory(id));
     let root_dir = if root_sid == view_sid { view_dir } else { root_sid.and_then(|id| host.session_directory(id)) };
     let view_proj = view_sid.and_then(|id| host.session_project_id_str(id));
@@ -85,7 +85,7 @@ fn resolve_side_region_now(host: &dyn PanelsHost) -> Option<ResolvedRegion> {
     // The strip is the root's; its panels list and draw for the routed session, as Desktop's
     // `layout.tabs(panelKey)` beside `panelInput(view)` (`session-layout.ts`, `panels.tsx`).
     let session_id = host.panel_session_id()?.to_owned();
-    let view_session = host.active_session_id()?.to_owned();
+    let view_session = host.workspace_id()?.to_owned();
     Some(resolve_side_region_for(host, session_id, view_session, true))
 }
 

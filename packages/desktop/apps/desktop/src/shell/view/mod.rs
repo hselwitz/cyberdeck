@@ -637,7 +637,7 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
         root = root.child(cover.paint_contained(main));
     }
     if open {
-        root = root.child(resize_handle(s, w));
+        root = root.child(resize_handle(s, p, w));
     }
     if let Some(handle) = crate::panels::view::resize_handle(s, p, win_w) {
         root = root.child(handle);

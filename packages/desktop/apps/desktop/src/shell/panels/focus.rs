@@ -124,7 +124,7 @@ pub(super) fn on_panel_focused(app: &mut App, plugin: &str, session: &str, tab: 
     if plugin == "review"
         && tab == "changes"
         && !app.kernel.slots.untracked(&SIDE).background_open.is_active()
-        && app.active_session_id() == Some(session)
+        && app.workspace_id() == Some(session)
     {
         clear_side_reopening(app);
         crate::plugin_host::native::diff::open_review(app, session);

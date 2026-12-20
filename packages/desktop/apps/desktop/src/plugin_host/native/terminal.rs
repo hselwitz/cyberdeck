@@ -32,7 +32,7 @@ impl binding::Service for TerminalServiceHost {
         // its tab joins the session's others.
         let (sid, id) = with_app("Terminal.Create", |app| {
             let sid = app
-                .active_session_id()
+                .workspace_id()
                 .map(str::to_owned)
                 .ok_or_else(|| {
                     JsError::runtime("Terminal.Create needs a session: this window shows none")
@@ -58,7 +58,7 @@ impl binding::Service for TerminalServiceHost {
         id: String,
     ) -> JsResult<Option<HostHandle<spec::PtySession>>> {
         let Some(sid) = with_app("Terminal.Attach", |app| {
-            Ok(app.active_session_id().map(str::to_owned))
+            Ok(app.workspace_id().map(str::to_owned))
         })?
         else {
             return Ok(None);
@@ -95,7 +95,7 @@ impl binding::Service for TerminalServiceHost {
         with_app("Terminal.New", |app| {
             let origin = crate::surfaces::split::ActionOrigin::capture_for_session(app, session_id.as_deref());
             app.later(Box::new(move |s: &mut App, tx: &mut Tx| {
-                if origin.matches_foreground(s) && session_id.as_deref().is_none_or(|id| s.active_session_id() == Some(id)) {
+                if origin.matches_foreground(s) && session_id.as_deref().is_none_or(|id| s.workspace_id() == Some(id)) {
                     crate::terminal::split::create_tab_with_origin(s, None, origin, tx);
                 }
             }));
@@ -348,7 +348,7 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
             let sid = a
                 .string("sessionId")
                 .map(str::to_owned)
-                .or_else(|| app.active_session_id().map(str::to_owned))
+                .or_else(|| app.workspace_id().map(str::to_owned))
                 .unwrap_or_default();
             cx::read(Dep::TerminalScreen(sid.clone()));
             crate::terminal::split::request_load_from_render(app);

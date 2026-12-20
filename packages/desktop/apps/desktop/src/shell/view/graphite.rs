@@ -5,15 +5,17 @@ use opencode_i18n::t;
 const CAPTION: TextStyle = TextStyle::new(10.5, 590.0).lh(16.0).tracking(1.25);
 const META: TextStyle = TextStyle::new(11.5, 450.0).mono().lh(16.0);
 
-pub(super) fn brand(p: &Pal) -> El {
-    row().key("deck-brand").w_full().h(36.0).px(9.0).mb(6.0).center_y().gap(9.0)
-        .child(col()
-            .child(el().size(17.0, 3.0).fill(p.text))
-            .child(row().center_y().gap(4.0)
-                .child(el().size(3.0, 9.0).fill(p.text))
-                .child(el().size(10.0, 3.0).fill(p.accent)))
-            .child(el().size(17.0, 3.0).fill(p.text)))
-        .child(text("CYBERDECK").font(TextStyle::new(12.0, 680.0).lh(16.0).tracking(1.65)).color(p.text))
+static HOME: Icon = Icon {
+    name: "deck-home",
+    view: 16.0,
+    body: r#"<path d="M2 7 8 2l6 5v6a1 1 0 0 1-1 1h-3V9H6v5H3a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>"#,
+};
+
+fn tool(p: &Pal, key: &'static str, glyph: &'static Icon, label: &'static str, active: bool) -> El {
+    el().key(key).role("button").label_static(label).help(label)
+        .size(29.0, 29.0).radius(6.0).center().focus_inset(p)
+        .hover_group_focus().hover(p.hover).press(p.pressed)
+        .child(icon(glyph, 16.0).color(if active { p.accent } else { p.icon_muted }).group_color(p.text))
 }
 
 fn action(p: &Pal, key: &str, glyph: &'static Icon, label: &str) -> El {
@@ -24,24 +26,97 @@ fn action(p: &Pal, key: &str, glyph: &'static Icon, label: &str) -> El {
         .child(text(label.to_owned()).font(UI).color(p.muted).group_color(p.text).truncate_fade())
 }
 
+pub(super) fn context(s: &App, p: &Pal) -> El {
+    let dir = s.workspace_id().and_then(|id| s.workspace_directory(id)).filter(|d| !d.is_empty());
+    let name = match dir {
+        Some(path) if opencode_kit::path::is_scratch(path) => "General task",
+        Some(path) => opencode_kit::path::basename(path),
+        None => "Open project",
+    };
+    let switch = row().key("deck-context").role("button").label(name)
+        .help(match dir {
+            Some(path) if opencode_kit::path::is_scratch(path) => "Switch project".to_owned(),
+            Some(path) => format!("Switch project · {path}"),
+            None => "Open project".to_owned(),
+        })
+        .grow(1.0).min_w(0.0).h(34.0).px(8.0).gap(8.0).center_y()
+        .radius(6.0).focus_inset(p).hover(p.hover).press(p.pressed)
+        .child(match crate::shell::navigation::scope::active(s) {
+            Some(scope) => crate::icons::badge_at(s, p, crate::shell::navigation::scope::project(s, scope.dir), name, 18.0),
+            None => icon(&ic::FOLDER, 17.0).color(p.accent),
+        })
+        .child(text(name.to_owned()).font(TextStyle::new(14.0, 600.0).lh(20.0)).color(p.text)
+            .min_w(0.0).shrink().truncate_fade())
+        .child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon_muted))
+        .on_press(|s: &mut App, _: &mut Tx| s.open_project_switcher());
+    row().w_full().center_y().gap(4.0).mb(6.0)
+        .child(switch)
+        .children((!s.settings_open() && !s.narrow()
+            && crate::files::workbench::local(s).is_some_and(|dir| !opencode_kit::path::is_scratch(dir)))
+            .then(|| tool(p, "deck-changes", &ic::REVIEW, "Files Changed", s.side_tab_visible(crate::review::REVIEW_KEY))
+                .on_press(|s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, None, tx))))
+        .children((s.workspace_id().is_some() && !s.settings_open()).then(||
+            tool(p, "deck-terminal", &ic::TERMINAL, t!("plugin.terminal.tab.title"), false)
+                .on_press(|s: &mut App, tx: &mut Tx| s.toggle_terminal(tx))))
+}
+
+pub(super) fn tools(s: &App, p: &Pal) -> Option<El> {
+    use crate::files::explorer::{Mode, mode};
+    use crate::keymap::Bind;
+    let bar = row().w_full().center_y().gap(4.0).mb(6.0);
+    let main = |key, glyph, label: &'static str| {
+        action(p, key, glyph, label).grow(1.0).min_w(0.0).help(label)
+    };
+    match mode(s) {
+        Mode::Sessions => Some(bar
+            .child(main("nav-search", &ic::MAGNIFYING_GLASS, t!("command.session.search"))
+                .help_keys(Bind::SessionSearch.keycaps())
+                .on_press(App::open_session_search))
+            .child(tool(p, "nav-new", &ic::EDIT, t!("command.session.new"), false)
+                .help_keys(Bind::TabNew.keycaps())
+                .preserve_focus_on_press(true)
+                .on_press(App::new_session)
+                .on_secondary_press(|s: &mut App, press, tx| crate::recently_closed::open(s, press, tx)))),
+        Mode::Files => Some(bar
+            .child(main("deck-file", &ic::MAGNIFYING_GLASS, t!("command.file.open"))
+                .help_keys(Bind::FileOpen.keycaps())
+                .on_press(App::open_file_search))
+            .child(tool(p, "deck-refresh", &ic::REFRESH, "Refresh files", false)
+                .on_press(|s: &mut App, tx: &mut Tx| {
+                    if let Some(id) = s.workspace_id().map(str::to_owned) {
+                        s.refresh_workspace_tree(&id, true);
+                        tx.instant();
+                    }
+                }))),
+        Mode::Search => None,
+    }
+}
+
 pub(super) fn workspace(s: &App, p: &Pal) -> El {
-    let session = s.active_session_id().is_some() && !s.settings_open();
-    col().key("deck-workspace").w_full().mt(8.0)
-        .child(el().w_full().h(1.0).fill(p.border_muted).mb(6.0))
-        .children(session.then(|| action(p, "deck-file", &ic::FOLDER, t!("command.file.open"))
-            .on_press(App::open_file_search)))
-        .children(session.then(|| action(p, "deck-terminal", &ic::TERMINAL, t!("plugin.terminal.tab.title"))
-            .on_press(|s: &mut App, tx: &mut Tx| s.toggle_terminal(tx))))
-        .child(action(p, "deck-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"))
+    let task = if sidebar::effective_w(s) < 200.0 {
+        tool(p, "deck-task", &ic::PLUS, "New task", false)
+    } else {
+        action(p, "deck-task", &ic::PLUS, "New task").help("Start a task outside this project")
+    };
+    row().key("deck-workspace").w_full().mt(8.0).pt(8.0).center_y()
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted)
+        .child(task.on_press(|s: &mut App, tx: &mut Tx| s.start_scratch(crate::start_location::Scratch::New, tx)))
+        .child(spacer())
+        .child(tool(p, "nav-home", &HOME, t!("home.title"), s.home_shown())
+            .on_press(|s: &mut App, tx: &mut Tx| { s.toggle_home(tx); }))
+        .child(tool(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), *s.route == Route::Automations)
+            .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
+        .child(tool(p, "deck-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), s.settings_open())
             .on_press(|s: &mut App, _: &mut Tx| s.open_settings()))
 }
 
 pub(super) fn start(s: &App, p: &Pal, height: f32) -> El {
     let dir = s.draft_dir();
+    let general = opencode_kit::path::is_scratch(dir);
     let server = crate::servers::runtime::active(s);
     let limit = if height > 670.0 { 3 } else { 1 };
     let mut recent: Vec<&SessionInfo> = Vec::with_capacity(limit);
-    for info in s.sessions.iter().filter(|i| i.parent.is_none() && !i.is_archived() && i.directory.as_str() == dir) {
+    for info in s.sessions.iter().filter(|i| i.parent.is_none() && !i.is_archived() && (i.directory.as_str() == dir || (general && opencode_kit::path::is_scratch(&i.directory)))) {
         let pos = recent.partition_point(|i| i.updated >= info.updated);
         if pos >= limit || crate::session_menu::preferences::hidden(server, &info.id) {
             continue;
@@ -60,7 +135,7 @@ pub(super) fn start(s: &App, p: &Pal, height: f32) -> El {
     let provider = s.selection().model.provider;
     col().key("deck-start").w_full().mt(22.0).px(6.0)
         .child(row().w_full().center_y().gap(12.0).mb(8.0)
-            .child(text(t!("home.projects").to_uppercase()).font(CAPTION).color(p.faint))
+            .child(text(if general { "TASK TOOLS" } else { "PROJECT TOOLS" }).font(CAPTION).color(p.faint))
             .child(el().grow(1.0).h(1.0).fill(p.border_muted))
             .children((!provider.is_empty()).then(|| text(provider.to_string()).font(META).color(p.accent).truncate_fade())))
         .child(row().w_full().gap(12.0)
@@ -80,9 +155,9 @@ pub(super) fn heading(s: &App, p: &Pal, width: f32) -> El {
         return super::draft::cyberdeck_mark(p);
     }
     row().w_full().gap(12.0).center_y()
-        .child(text(project_or_dir(s.draft_project(), s.draft_dir())).font(TextStyle::new(23.0, 590.0).lh(32.0).tracking(-0.4)).color(p.text).truncate_fade())
+        .child(text(if opencode_kit::path::is_scratch(s.draft_dir()) { "New task".to_owned() } else { project_or_dir(s.draft_project(), s.draft_dir()) }).font(TextStyle::new(23.0, 590.0).lh(32.0).tracking(-0.4)).color(p.text).truncate_fade())
         .child(el().grow(1.0).h(1.0).fill(p.border_muted))
-        .child(text(t!("command.session.new").to_uppercase()).font(CAPTION).color(p.accent).truncate_fade())
+        .child(text(if opencode_kit::path::is_scratch(s.draft_dir()) { "GENERAL" } else { "WORKSPACE" }).font(CAPTION).color(p.accent).truncate_fade())
 }
 
 pub(super) fn status(s: &App, p: &Pal, id: &str) -> Option<El> {

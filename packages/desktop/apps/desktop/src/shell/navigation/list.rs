@@ -9,17 +9,15 @@ use std::time::Duration;
 
 use opencode_feature_settings::new_navigation::RowAction;
 use opencode_i18n::t;
-use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
-use rune::{Color, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
-use rune_theme_opencode::icons as ic;
+use rune::{El, Key, KeyEvent, Mods, Tx, col, el, row, text};
 
 use super::row::{ROW_GAP, Shown, render_row, render_section_rows};
 use super::view_model::{HiddenMark, ListView, NavLine, Row, Section, SectionHeading, SectionKind};
 use super::DeferredFocus;
-use crate::view::{INSTANT, UI, UI_MED, UI_SMALL};
-use crate::view::sidebar::{GAP_ROOM, INSET_END, INSET_START, section_head};
-use crate::{App, Route};
+use crate::view::{UI_MED, UI_SMALL};
+use crate::view::sidebar::{GAP_ROOM, INSET_END, INSET_START};
+use crate::App;
 use section::render_section_header;
 
 pub const SCROLL_KEY: &str = "nav-sessions-scroll";
@@ -233,41 +231,15 @@ fn handle_panes_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// Full Sessions-mode sidebar body: action buttons, Customize bar, virtualized scrollable sections,
+/// Sessions sidebar body with virtualized scrollable sections
 /// and optional Running-at-bottom shelf.
 pub fn view(s: &App, p: &Pal) -> El {
     // Touch project-icon cache up front so region tracking sees icon arrivals while rows build lazily.
     let _ = &*s.appearance_state.icons;
     let (input, list_view) = super::cached_view(s);
+    let scoped = super::scope::active(s).is_some();
     let settings = &s.settings.new_navigation;
     let shown = Shown::of(settings, input.servers.len());
-
-    // Keep the tracked route reads outside `rune::memo` so `sidebar-list` stays subscribed to
-    // selection changes (`navigation/mod.rs`), while reusing the static action buttons across
-    // session switches when `home_active` and `auto_active` stay unchanged.
-    let auto_active = *s.route == Route::Automations && !s.settings_open();
-    let home_active = s.home_shown();
-    let actions_ver = (
-        (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
-        opencode_i18n::locale().id(),
-        home_active,
-        auto_active,
-    );
-    let actions = rune::memo("nav-sessions-actions", actions_ver, || {
-        let new_btn = action_btn(p, "nav-new", &ic::EDIT, t!("command.session.new"), false);
-        let home = action_btn(p, "nav-home", &crate::view::sidebar::pinned_area::SESSIONS_STACK, t!("home.title"), home_active);
-        let search = action_btn(p, "nav-search", &ic::MAGNIFYING_GLASS, t!("command.session.search"), false);
-        let automations = action_btn(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), auto_active);
-        col()
-            .w_full()
-            .gap(3.0)
-            .child(new_btn.on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx)))
-            .child(home.on_press(|s: &mut App, tx: &mut Tx| {
-                s.toggle_home(tx);
-            }))
-            .child(search.on_press(App::open_session_search))
-            .child(automations.on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
-    });
 
     let shelf_idx = settings.running_tray().then_some(list_view.shelf_idx).flatten();
     let lines = if settings.running_tray() { &list_view.lines_shelf.0 } else { &list_view.lines_inline.0 };
@@ -338,7 +310,7 @@ pub fn view(s: &App, p: &Pal) -> El {
                             super::view_model::Row::Session(sr) => Some(sr.depth),
                             super::view_model::Row::Draft(_) => None,
                         });
-                        let under_project = matches!(section.heading, Some(SectionHeading::Project { .. }));
+                        let under_project = scoped || matches!(section.heading, Some(SectionHeading::Project { .. }));
                         let under_server = matches!(section.heading, Some(SectionHeading::Server { .. }));
                         let r = &section.rows[row_idx];
                         let gap = if first_row && header.is_none() { 0.0 } else { ROW_GAP };
@@ -426,9 +398,6 @@ pub fn view(s: &App, p: &Pal) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(actions)
-        // The same 10 pt below the actions whether pins or the first heading come next.
-        .child(el().key("nav-actions-gap").h(12.0))
         .child(panes)
 }
 
@@ -442,26 +411,4 @@ fn user_header(s: &App, p: &Pal, sec: &Section, id: &str, name: &str) -> El {
     });
     let count = sec.hidden_sessions.len() + sec.rows.len();
     crate::view::sidebar::sections::recent_header(s, p, format!("nav-sec-hdr-{}", sec.id), id, name, sec.collapsed, count, status)
-}
-
-fn action_btn(p: &Pal, key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: bool) -> El {
-    let ink = if key == "nav-new" { p.accent } else if pressed { p.text } else { p.muted };
-    row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .h(28.0)
-        .w_full()
-        .px(8.0)
-        .gap(8.0)
-        .center_y()
-        .radius(6.0)
-        .focus_inset(p)
-        .hover_group_focus()
-        .fill(if pressed { p.pressed } else { Color::TRANSPARENT })
-        .hover(if pressed { Color::TRANSPARENT } else { p.hover })
-        .press(if pressed { Color::TRANSPARENT } else { p.pressed })
-        .hover_motion(INSTANT, INSTANT)
-        .child(icon(glyph, 16.0).color(ink).group_color(p.text))
-        .child(section_head::fade(text(label).font(UI).color(ink).group_color(p.text), UI))
 }

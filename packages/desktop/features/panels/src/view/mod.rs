@@ -75,7 +75,7 @@ pub fn side_toggle<H: PanelsHost + 'static>(host: &H, p: &Pal) -> Option<El> {
 /// wide non-settings window outside Storybook `--stage` captures (matching `shell/view/header.rs`
 /// and `view/pane.rs`, where neither slot is reserved on stage).
 fn side_toggle_shown(host: &dyn PanelsHost) -> bool {
-    let Some(sid) = host.active_session_id() else { return false };
+    let Some(sid) = host.workspace_id() else { return false };
     !host.settings_open() && !host.narrow() && !host.stage_active() && host.session_has_header(sid)
 }
 
@@ -168,8 +168,8 @@ fn side_toggle_shell(host: &dyn PanelsHost, p: &Pal) -> Option<El> {
 /// A drag sets the session's chat width, 1:1 with the pointer, between `SESSION_MIN_W` and what
 /// leaves the side region `SIDE_PANE_MIN_W`; the side region takes the rest. A double press
 /// does nothing, as Desktop's handle ignores one.
-pub fn resize_handle<H: PanelsHost + 'static>(host: &H, _p: &Pal, zoomed_w: f32) -> Option<El> {
-    if host.active_session_id().is_none() || host.settings_open() {
+pub fn resize_handle<H: PanelsHost + 'static>(host: &H, p: &Pal, zoomed_w: f32) -> Option<El> {
+    if host.workspace_id().is_none() || host.settings_open() {
         return None;
     }
     let side = host.side();
@@ -215,6 +215,10 @@ pub fn resize_handle<H: PanelsHost + 'static>(host: &H, _p: &Pal, zoomed_w: f32)
             .pin(Some(x), Some(host.panel_chrome().top), None, Some(8.0))
             .w(8.0)
             .children(estimate)
+            .center()
+            .hover_group_focus()
+            .child(el().size(3.0, 32.0).radius(1.5).fill(p.icon_faint).inert()
+                .group_opacity(0.4, 1.0).opacity(if resizing_w { 0.0 } else { 1.0 }))
             .cursor(Cursor::ResizeColumn)
             .on_drag(move |s: &mut H, d: &mut Drag, tx: &mut Tx| on_chat_resize_drag(s, chat, max, d, tx)),
     )

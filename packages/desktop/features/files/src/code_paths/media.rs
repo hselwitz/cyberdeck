@@ -95,7 +95,7 @@ fn unaliased(path: &str) -> std::borrow::Cow<'_, str> {
 /// starts the checks of the others on a worker; `FilesPane::reply_media_version` moves when an
 /// answer changes, sharing [`super::replies::Replies`]'s TTLs and negative-cache invalidation.
 pub fn reply_media_found(host: &dyn FilesHost, session: &str, probes: Vec<(String, MediaProbe)>) -> Vec<String> {
-    let Some(sid) = (!session.is_empty()).then_some(session).or_else(|| host.active_session_id()) else {
+    let Some(sid) = (!session.is_empty()).then_some(session).or_else(|| host.workspace_id()) else {
         return Vec::new();
     };
     if probes.is_empty() {

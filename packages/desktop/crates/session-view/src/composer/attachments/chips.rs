@@ -25,6 +25,7 @@ pub fn chips<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
         FADE_RIGHT.with(|o| o.set(0.0));
         return None;
     }
+    let count = quotes.len() + files.len() + paths.len() + secrets.len() + uploading.len();
     let active_att = s.composer_active_attachment();
     let alt_held = s.composer_alt_held();
     let att_epoch = s.working_state().fades.attachment_epoch();
@@ -43,6 +44,10 @@ pub fn chips<S: ComposerHost>(s: &S, p: &Pal) -> Option<El> {
         .pb(4.0)
         .gap(8.0)
         .child_exit(Transition::none())
+        .child(col().h(52.0).px(4.0).center().gap(3.0)
+            .help("Attached to this prompt")
+            .child(text("CONTEXT").font(rune::TextStyle::new(10.0, 600.0).tracking(0.8)).color(p.muted))
+            .child(text(count.to_string()).font(CARD_TITLE).color(p.accent)))
         .children(quotes);
     for f in files {
         let id = identity(f);

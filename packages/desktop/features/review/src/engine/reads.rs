@@ -131,7 +131,7 @@ fn ensure_session_with_scope(host: &mut dyn ReviewHost, session_id: &str, scope:
     {
         return set_session_mode(host, session_id, mode);
     }
-    let active = host.active_session_id().map(str::to_owned);
+    let active = host.review_id().map(str::to_owned);
     let (diff_mode, expand_mode, rev, mode, already_loaded, hydrated, cleared_fetch) = {
         let review = host.review_mut();
         let (diff_mode, expand_mode, rev, mode, already_loaded, hydrated, rebound) = {
@@ -358,7 +358,7 @@ pub(super) fn apply_fetched_diffs(host: &mut dyn ReviewHost, fetched: FetchedDif
             return (changed, None);
         }
     };
-    let active = host.active_session_id().map(str::to_owned);
+    let active = host.review_id().map(str::to_owned);
     let (changed, reopen, file_count, focus) = {
         let review = host.review_mut();
         let vcs = cached_vcs(&review.vcs_cache, &fetched.server_base, &fetched.directory).cloned();
@@ -408,7 +408,7 @@ pub(super) fn apply_fetched_diffs(host: &mut dyn ReviewHost, fetched: FetchedDif
 
 /// Compares `mode` in the routed session's review.
 pub fn set_mode(host: &mut dyn ReviewHost, mode: ChangeMode) {
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.review_id().map(str::to_owned) else { return };
     set_session_mode(host, &sid, mode);
 }
 

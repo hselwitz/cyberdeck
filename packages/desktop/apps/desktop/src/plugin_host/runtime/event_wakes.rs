@@ -425,7 +425,7 @@ pub(super) fn has_shown_dormant_pane(app: &App) -> bool {
     if asleep.is_empty() || app.narrow() || app.settings_open() {
         return false;
     }
-    let crate::Route::Session { id: session, .. } = rune::Tracked::untracked(&app.route) else {
+    let Some(session) = app.workspace_id() else {
         return false;
     };
     let side_state = app.kernel.slots.untracked(&crate::panels::SIDE);
@@ -471,11 +471,10 @@ pub(super) fn wake_shown_pane_plugins(app: &mut App) -> bool {
     if !has_shown_dormant_pane(app) {
         return false;
     }
-    let crate::Route::Session { id: session, .. } = rune::Tracked::untracked(&app.route) else {
+    let Some(session) = app.workspace_id() else {
         return false;
     };
-    let session = session.clone();
-    let shown = super::first_screen::shown_panel_tabs(app, &session);
+    let shown = super::first_screen::shown_panel_tabs(app, session);
     let asleep = &rune::Tracked::untracked(&app.plugins).dormant.asleep;
     let mut ids: Vec<String> = Vec::new();
     let mut file_instances: Vec<&str> = Vec::new();

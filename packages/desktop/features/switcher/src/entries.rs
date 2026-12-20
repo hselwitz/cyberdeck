@@ -120,6 +120,7 @@ fn matches_stamp(host: &dyn SwitcherHost) -> Option<MatchesStamp> {
     let host_rev = host.palette_data_rev()?;
     let sw = host.switcher();
     let mut rh = DefaultHasher::new();
+    host.session_scope().hash(&mut rh);
     sw.remotes.len().hash(&mut rh);
     for r in &sw.remotes {
         r.rev.hash(&mut rh);
@@ -341,7 +342,7 @@ pub fn merged_roots_for<'a>(host: &'a dyn SwitcherHost, extra: &'a [SessionInfo]
 /// The session whose folder the palette searches for files: Desktop lists files only where
 /// the palette opens over a session (`DialogCommandPalette`), not on Home.
 pub(crate) fn files_session(host: &dyn SwitcherHost) -> Option<&str> {
-    if host.switcher().mode == SwitcherMode::All { host.active_session_id() } else { None }
+    if host.switcher().mode == SwitcherMode::All { host.workspace_id() } else { None }
 }
 
 fn cached_matches_with_stamp(host: &dyn SwitcherHost, q: &str, stamp: Option<MatchesStamp>) -> Arc<[Entry]> {
@@ -484,7 +485,7 @@ pub(crate) fn matches_for(host: &dyn SwitcherHost, q: &str) -> Vec<Entry> {
         SwitcherMode::QuickOpen => return quick_open::projects(host, q).into_iter().chain(searched_sessions(host, q, group, listed, sessions)).collect(),
         SwitcherMode::All | SwitcherMode::Commands => {}
     }
-    let all_sessions = if !host.switcher().remotes.is_empty() {
+    let all_sessions = if host.session_scope().is_none() && !host.switcher().remotes.is_empty() {
         // Merge every online visible server's sessions (`createAllServerSessionEntries`, `opencode#67779`).
         every_server(host, q, group, listed, sessions, RECENT)
     } else {
@@ -531,7 +532,7 @@ fn cmp_updated_desc((ia, a): &(usize, Entry), (ib, b): &(usize, Entry)) -> std::
 
 /// The session search's rows: every server's, newest first, or the first few with no query.
 fn searched_sessions(host: &dyn SwitcherHost, q: &str, group: &'static str, listed: Listed, sessions: Vec<Entry>) -> Vec<Entry> {
-    if !host.switcher().remotes.is_empty() {
+    if host.session_scope().is_none() && !host.switcher().remotes.is_empty() {
         // Every server's sessions, newest first (`session-search.tsx:73-79`).
         return every_server(host, q, group, listed, sessions, RECENT_SESSIONS);
     }

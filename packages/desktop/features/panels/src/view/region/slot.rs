@@ -152,7 +152,7 @@ pub(super) fn prepare_slot(
         ) {
         let _paused = rune::tracked::Paused::new();
         let mut h = DefaultHasher::new();
-        host.active_session_id().hash(&mut h);
+        host.workspace_id().hash(&mut h);
         h.finish()
     } else {
         0

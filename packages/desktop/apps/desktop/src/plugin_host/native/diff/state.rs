@@ -141,6 +141,7 @@ pub(crate) fn open_review_impl(app: &mut App, sid: &str) {
 /// name a source it may not be in (Desktop's `canReview`: "the mode picker waits for the stored
 /// mode", `packages/gui-plugins/src/review/model.ts`).
 pub(super) fn sources(app: &App, id: &str) -> &'static [ChangeMode] {
+    if app.draft_workspace() == Some(id) { return &[ChangeMode::Git]; }
     const GIT_TURN: &[ChangeMode] = &[ChangeMode::Git, ChangeMode::Turn];
     const GIT_BRANCH_TURN: &[ChangeMode] = &[ChangeMode::Git, ChangeMode::Branch, ChangeMode::Turn];
     let review = app.kernel.slots.get(&crate::review::REVIEW);

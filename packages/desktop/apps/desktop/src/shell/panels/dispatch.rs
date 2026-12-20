@@ -31,7 +31,7 @@ pub(super) fn render(app: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> El {
     if ctx.plugin == crate::surfaces::mcp_apps::PLUGIN {
         return crate::surfaces::mcp_apps::panel_render(app, p, ctx);
     }
-    crate::plugin_host::panels::render(app, p, ctx)
+    crate::files::workbench::render(app, p, ctx).unwrap_or_else(|| crate::plugin_host::panels::render(app, p, ctx))
 }
 
 pub(super) fn wide(app: &App, plugin: &str) -> bool {
@@ -56,6 +56,7 @@ pub(super) fn closed(app: &mut App, plugin: &str, session: &str, tab: &str, tx: 
         crate::surfaces::mcp_apps::panel_closed(app, session, tab, tx);
         return;
     }
+    if plugin == "file" { crate::files::workbench::closed(app, session, tab); }
     crate::plugin_host::panels::closed(app, plugin, session, tab, tx);
 }
 

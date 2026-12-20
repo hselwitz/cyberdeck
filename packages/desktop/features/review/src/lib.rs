@@ -499,6 +499,8 @@ impl std::fmt::Debug for ReviewReply {
 /// Object-safe host boundary for the Review changes engine, untracked folder loader,
 /// and narrow Changes view.
 pub trait ReviewHost: opencode_kernel::AppEnv {
+    /// A local draft may review its checkout before a conversation exists.
+    fn review_id(&self) -> Option<&str> { self.active_session_id() }
     fn review(&self) -> &ReviewPane;
     fn review_untracked(&self) -> &ReviewPane { self.review() }
     fn review_mut(&mut self) -> &mut ReviewPane;

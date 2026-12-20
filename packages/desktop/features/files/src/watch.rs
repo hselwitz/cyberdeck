@@ -211,7 +211,7 @@ pub fn forget_session(host: &mut dyn FilesHost, sid: &str) {
 pub fn connected(host: &mut dyn FilesHost) {
     if let Some(base) = host.live_server().map(|s| normalize_server_base(&s.base).to_owned()) {
         opencode_kit::servers::fs::invalidate_server(&base);
-        let shown = host.active_session_id().map(str::to_owned);
+        let shown = host.workspace_id().map(str::to_owned);
         let shown_changed = {
             let pane = host.files_mut();
             pane.watches.retain(|k, _| k.server != base);
@@ -292,7 +292,7 @@ pub fn on_event(host: &mut dyn FilesHost, ty: &str, data: &serde_json::Value, ev
         if paths.is_empty() {
             clear_negative_dir(host, live_base.as_deref(), &dir);
         } else {
-            let shown = host.active_session_id().map(str::to_owned);
+            let shown = host.workspace_id().map(str::to_owned);
             let mut shown_changed = false;
             let abs_dir = opencode_kit::path::is_absolute(&dir);
             {
@@ -327,7 +327,7 @@ fn clear_negative_dir(host: &mut dyn FilesHost, base: Option<&str>, dir: &str) {
     if let Some(base) = base {
         opencode_kit::servers::fs::invalidate_dir(base, dir, "");
     }
-    let shown = host.active_session_id().map(str::to_owned);
+    let shown = host.workspace_id().map(str::to_owned);
     let shown_changed = {
         let pane = host.files_untracked();
         pane.replies.clear_negative(base, Some(dir), shown.as_deref())
@@ -502,7 +502,7 @@ pub fn changed(host: &mut dyn FilesHost, data: &serde_json::Value) {
                 opencode_kit::servers::fs::invalidate_file(base, ev_dir, file);
             }
         }
-        let shown = host.active_session_id().map(str::to_owned);
+        let shown = host.workspace_id().map(str::to_owned);
         let shown_changed = {
             let pane = host.files_untracked();
             pane.replies.clear_negative_for_file(live_base.as_deref(), file, shown.as_deref())

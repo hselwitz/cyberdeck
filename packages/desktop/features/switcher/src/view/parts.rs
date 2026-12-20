@@ -9,7 +9,7 @@ use opencode_ui::keycap::{self, Size as KeycapSize, Tone as KeycapTone};
 use opencode_ui::keymap::caps as keymap_caps;
 use opencode_ui::palette::Pal;
 use opencode_ui::style::{UI, activity_ring};
-use rune::{El, Tx, row, text};
+use rune::{El, Tx, el, row, text};
 
 use super::{META, width_in};
 use crate::entries::{Action, Entry};
@@ -77,10 +77,14 @@ pub(super) fn session_parts(s: &dyn SwitcherHost, p: &Pal, e: &Entry, id: &str, 
     // The open session reads itself, so only a request waiting in it marks it. Another server's
     // session is unread as its server last said.
     let unread = !marks.busy && (marks.attention || (marks.unread && !open));
-    let avatar = s.session_avatar(p, project, &e.description, e.open, unread);
+    let avatar = if s.session_scope().is_some() {
+        (unread || e.open).then(|| el().size(6.0, 6.0).radius(3.0).fill(if unread { p.accent } else { p.muted }))
+    } else {
+        Some(s.session_avatar(p, project, &e.description, e.open, unread))
+    };
     if marks.busy {
         let ring = row().key("meta").size(14.0, 16.0).center().child(activity_ring(p));
-        return (Some(avatar), Some((ring, 14.0)));
+        return (avatar, Some((ring, 14.0)));
     }
     let meta = e.updated.map(|at| {
         let ago = relative_time(s.now_minute_ms(), at);
@@ -89,7 +93,7 @@ pub(super) fn session_parts(s: &dyn SwitcherHost, p: &Pal, e: &Entry, id: &str, 
         let full = opencode_i18n::date::format(opencode_i18n::date::Style::MonthDayYearTime, opencode_ui::style::moment(rune::LocalTime::at(at)));
         (text(ago).key("meta").font(META).color(p.muted).help(full), w)
     });
-    (Some(avatar), meta)
+    (avatar, meta)
 }
 
 /// `getRelativeTime` (`shell/time.ts`): "Just now", "5m ago", "3h ago", "2d ago", then the local

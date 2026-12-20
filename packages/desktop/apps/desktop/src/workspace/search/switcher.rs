@@ -232,6 +232,7 @@ impl SwitcherPalette for App {
 }
 
 impl SwitcherHost for App {
+    fn session_scope(&self) -> Option<SessionScope<'_>> { crate::shell::navigation::scope::search(self) }
     crate::kernel::impl_app_slot_methods!(SWITCHER => get: switcher, mut: switcher_mut -> Switcher);
     crate::kernel::impl_app_field_methods!(session_search => get: session_search, mut: session_search_mut -> SessionSearch);
     crate::kernel::delegate_app_host_methods!(

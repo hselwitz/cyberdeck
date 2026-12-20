@@ -354,7 +354,7 @@ impl FilesPane {
 }
 
 fn fullscreen_session_active(host: &dyn FilesHost, fs_sid: &str) -> bool {
-    let Some(active) = host.active_session_id() else {
+    let Some(active) = host.workspace_id() else {
         return false;
     };
     active == fs_sid || host.panel_root(active) == host.panel_root(fs_sid)
@@ -369,7 +369,7 @@ fn is_video_tab_visible(host: &dyn FilesHost, fs_sid: &str, fs_path: &str) -> bo
 
 fn fullscreen_video_alive(host: &dyn FilesHost, fs: &FullscreenVideo) -> bool {
     !host.fullscreen_blocked_by_overlay() && fs.visible(host.files()) && match fs.source {
-        Source::Reply { .. } => host.active_session_id() == Some(&fs.sid),
+        Source::Reply { .. } => host.workspace_id() == Some(&fs.sid),
         Source::File { require_visible_tab } => fullscreen_session_active(host, &fs.sid)
             && (!require_visible_tab || is_video_tab_visible(host, &fs.sid, &fs.path)),
     }
@@ -408,7 +408,7 @@ pub fn enter_fullscreen(host: &mut dyn FilesHost, sid: &str, path: &str, tx: &mu
 }
 
 pub fn enter_reply_fullscreen(host: &mut dyn FilesHost, name: &str, clip: std::rc::Rc<dyn AsRef<Player>>, tx: &mut Tx) {
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.workspace_id().map(str::to_owned) else { return };
     let player: &Player = (*clip).as_ref();
     let video = Box::new(FileVideo::from_player(player.clone()));
     if !video.failed() {

@@ -335,7 +335,20 @@ pub fn file_actions(s: &App, p: &Pal, session: &str, file: session_view::Changed
         .hover(p.hover)
         .press(p.pressed)
         .child(rune::icon(&ic::OUTLINE_DOTS, 16.0).color(p.icon_muted));
-    Some(popup::menu_button(button, anchor.clone(), move |s: &mut App, tx| {
+    let direct = if s.active_session_id() == Some(&session) && info.workspace_id().is_none() {
+        let file = file.clone();
+        let sid = session.clone();
+        Some(rune::el().key(format!("deck-open-{session}-{row}")).role("button")
+            .label(format!("Open {path}")).help(t!("ui.sessionReview.openFile"))
+            .size(24.0,24.0).radius(6.0).center().focus_default(p).hover(p.hover).press(p.pressed)
+            .child(rune::icon(&ic::OPEN_FILE,16.0).color(p.icon_muted))
+            .on_press(move |s: &mut App,tx: &mut Tx| {
+                if s.active_session_id() == Some(&sid) && let Some(path) = destination(s,&sid,&file) {
+                    s.open_workspace_file_viewer(&sid,&path,false,None,true,tx);
+                }
+            }))
+    } else { None };
+    let menu = popup::menu_button(button, anchor.clone(), move |s: &mut App, tx| {
         let Some(path) = destination(s, &session, &file) else { return };
         let mut menu = Menu::new(title).min_width(176.0)
             .item(Item::new("open", t!("ui.sessionReview.openFile")).icon(&ic::OPEN_FILE));
@@ -370,7 +383,8 @@ pub fn file_actions(s: &App, p: &Pal, session: &str, file: session_view::Changed
                 _ => {}
             }
         });
-    }))
+    });
+    Some(rune::row().center_y().children(direct).child(menu))
 }
 
 fn can_reveal(s: &App, session: &str, path: &str) -> bool {

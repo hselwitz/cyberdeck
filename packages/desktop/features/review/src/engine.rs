@@ -212,7 +212,7 @@ pub fn poll(host: &mut dyn ReviewHost, tx: &mut Tx) -> bool {
     match effect {
         RefreshEffect::WakeAfter(delay) => tx.wake_after(delay),
         RefreshEffect::Run => {
-            if let Some(sid) = host.active_session_id().map(str::to_owned)
+            if let Some(sid) = host.review_id().map(str::to_owned)
                 && host.should_refresh_on_poll()
             {
                 let live = host.is_live();
@@ -243,7 +243,7 @@ fn ask_known(host: &mut dyn ReviewHost) {
         .collect();
     let mut cleared_fetch = false;
     for sid in known {
-        if host.active_session_id() == Some(sid.as_str()) {
+        if host.review_id() == Some(sid.as_str()) {
             if host.review_surface_visible() { ensure_session(host, &sid); } else { ensure_session_summary(host, &sid); }
         } else {
             // Read again, with its saved source, when a page next shows it.
@@ -343,7 +343,7 @@ fn needs_revision_bump(r: &ReviewPane) -> bool {
 }
 
 fn event_matches_active(host: &dyn ReviewHost, data: &Value) -> bool {
-    let Some(active_sid) = host.active_session_id() else { return false };
+    let Some(active_sid) = host.review_id() else { return false };
     fn non_empty(v: &Value) -> Option<&str> { v.as_str().filter(|s| !s.is_empty()) }
     let event_sid = non_empty(&data["sessionID"]);
     if event_sid == Some(active_sid) {
@@ -477,7 +477,7 @@ pub fn set_expand_mode(host: &mut dyn ReviewHost, mode: ExpandMode) {
         }
     });
     if mode == ExpandMode::Expand
-        && let Some(sid) = host.active_session_id().map(str::to_owned)
+        && let Some(sid) = host.review_id().map(str::to_owned)
     {
         request_missing_file_texts(host, &sid);
     }
@@ -614,7 +614,7 @@ fn drain_idle_file_text_fetches(
     let skip_drained = drained_file_sid.filter(|_| drained_file_checked);
     let check_visible = drained_file_sid.is_some() && host.review_surface_visible();
     let active = host
-        .active_session_id()
+        .review_id()
         .filter(|&id| {
             skip_drained != Some(id)
                 && (check_visible
@@ -667,7 +667,7 @@ pub fn request_missing_file_texts(host: &mut dyn ReviewHost, session_id: &str) {
 /// (`FoldEffect::FetchText`); without a matching server and session directory to ask, the fold
 /// gives up at once.
 pub fn request_file_text(host: &mut dyn ReviewHost, f: usize) {
-    let Some(sid) = host.active_session_id().map(str::to_owned) else { return };
+    let Some(sid) = host.review_id().map(str::to_owned) else { return };
     let Some((path, target)) = host.review().sessions.get(&sid).and_then(|sr| {
         let path = sr.diffs.files().get(f)?.path().to_owned();
         let target = host

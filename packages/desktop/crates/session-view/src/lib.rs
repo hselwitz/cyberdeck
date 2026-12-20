@@ -94,6 +94,7 @@ mod view_state;
 pub use view_state::ViewState;
 
 /// The path base used by each kind of timeline file row.
+#[derive(Clone)]
 pub enum ChangedFile {
     /// An inline tool result and the call whose snapshot can disambiguate it.
     Edit { path: String, call: String },
