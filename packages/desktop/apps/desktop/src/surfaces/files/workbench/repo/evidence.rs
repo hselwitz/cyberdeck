@@ -25,6 +25,12 @@ struct Edit {
     before: Hash,
     after: Hash,
     time: i64,
+    // A single line already has a fingerprint above. Keep multi-line saves
+    // replayable without persisting the editor's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    removed: Option<Box<[Hash]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inserted: Option<Box<[Hash]>>,
 }
 impl Edit {
     fn from_part(part: &Block, time: i64) -> Self {
@@ -34,8 +40,17 @@ impl Edit {
             before: hash(&part.old),
             after: hash(&part.new),
             time,
+            removed: None,
+            inserted: None,
         }
     }
+}
+
+fn multiline(lines: &[&str]) -> Option<Box<[Hash]>> {
+    // Bound the extra evidence per save. A larger paste requires manual review.
+    (2..=128)
+        .contains(&lines.len())
+        .then(|| lines.iter().map(|line| hash(line)).collect())
 }
 
 fn key(session: &str, dir: &str, path: &str) -> String {
@@ -80,15 +95,15 @@ pub(in super::super) fn record(session: &str, file: &File, old: &str, new: &str,
         before: hash(&before.concat()),
         after: hash(&after.concat()),
         time,
+        removed: multiline(&before),
+        inserted: multiline(&after),
     };
     if coalesce
-        && let Some(last) = edits.last()
-        && last.to == line
-        && last.after == next.before
         && !before.is_empty()
+        && let Some(previous) = edits.pop_if(|last| last.to == line && last.after == next.before)
     {
-        next.before = last.before;
-        edits.pop();
+        next.before = previous.before;
+        next.removed = previous.removed;
     }
     if next.before != next.after {
         edits.push(next)
@@ -151,13 +166,135 @@ fn matches(edits: &[Edit], part: &Block) -> bool {
     false
 }
 
+// Git represents a new file as one insertion. Starting with that exact file,
+// undo only this session's changes, newest first, until its creation is reached.
+// Line fingerprints let us include editor saves without storing source text.
+enum History<'a> {
+    Blocks(Vec<Edit>),
+    Added {
+        text: &'a str,
+        saves: Vec<Edit>,
+        lines: Option<Vec<Hash>>,
+    },
+    Done(Origin),
+}
+
+fn fingerprints(text: &str) -> impl Iterator<Item = Hash> + '_ {
+    text.split_inclusive('\n').map(hash)
+}
+
+fn saved_lines<'a>(digest: &'a Hash, multi: Option<&'a [Hash]>) -> &'a [Hash] {
+    if *digest == hash("") {
+        return &[];
+    }
+    multi.unwrap_or_else(|| std::slice::from_ref(digest))
+}
+
+fn undo(
+    lines: &mut Vec<Hash>,
+    at: usize,
+    inserted: &[Hash],
+    removed: impl Iterator<Item = Hash>,
+) -> bool {
+    let end = at.saturating_add(inserted.len());
+    if lines.get(at..end) != Some(inserted) {
+        return false;
+    }
+    lines.splice(at..end, removed);
+    true
+}
+
+impl History<'_> {
+    fn patch(&mut self, status: Option<&str>, parts: &[Block], time: i64) {
+        match self {
+            Self::Blocks(edits) => {
+                let room = 1024 - edits.len();
+                edits.extend(
+                    parts
+                        .iter()
+                        .rev()
+                        .take(room)
+                        .map(|part| Edit::from_part(part, time)),
+                );
+            }
+            Self::Added { text, saves, lines } => {
+                while let Some(save) = saves.pop_if(|edit| edit.time >= time) {
+                    let current = lines.get_or_insert_with(|| fingerprints(text).collect());
+                    let inserted = saved_lines(&save.after, save.inserted.as_deref());
+                    let removed = saved_lines(&save.before, save.removed.as_deref());
+                    if !undo(current, save.to, inserted, removed.iter().copied()) {
+                        *self = Self::Done(Origin::Review);
+                        return;
+                    }
+                }
+                if status == Some("added") {
+                    let created = match parts {
+                        [] => Some(""),
+                        [part] if part.start == 0 && part.at == 0 && part.old.is_empty() => {
+                            Some(part.new.as_str())
+                        }
+                        _ => None,
+                    };
+                    let exact = created.is_some_and(|original| match lines {
+                        None => original == *text,
+                        Some(current) => fingerprints(original).eq(current.iter().copied()),
+                    });
+                    *self = Self::Done(if exact {
+                        Origin::Session
+                    } else {
+                        Origin::Review
+                    });
+                    return;
+                }
+                // Post-edit line numbers stay valid when undoing from the bottom up.
+                let current = lines.get_or_insert_with(|| fingerprints(text).collect());
+                if status != Some("modified")
+                    || !parts.iter().rev().all(|part| {
+                        let inserted: Vec<_> = fingerprints(&part.new).collect();
+                        undo(current, part.at, &inserted, fingerprints(&part.old))
+                    })
+                {
+                    *self = Self::Done(Origin::Review);
+                }
+            }
+            Self::Done(_) => {}
+        }
+    }
+
+    fn origins(self, file: &Change) -> Vec<Origin> {
+        let mut edits = match self {
+            Self::Done(origin) => return vec![origin; file.parts.len()],
+            Self::Added { lines: Some(_), .. } => return vec![Origin::Review],
+            Self::Added { saves, .. } => saves,
+            Self::Blocks(mut edits) => {
+                edits.reverse();
+                edits
+            }
+        };
+        edits.sort_by_key(|edit| edit.time);
+        file.parts
+            .iter()
+            .map(|part| {
+                if edits.is_empty() {
+                    return Origin::Other;
+                }
+                if matches(&edits, part) {
+                    Origin::Session
+                } else {
+                    Origin::Review
+                }
+            })
+            .collect()
+    }
+}
+
 pub(super) async fn collect(
     server: &Server,
     session: &str,
     dir: &str,
     changes: Vec<Change>,
 ) -> Result<(Scope, Vec<Pick>)> {
-    let mut all = HashMap::<String, Vec<Edit>>::new();
+    let mut all = HashMap::new();
     let mut scope = if session.starts_with('/') {
         Scope::All
     } else {
@@ -165,7 +302,20 @@ pub(super) async fn collect(
     };
     if scope == Scope::Session && !changes.is_empty() {
         for file in &changes {
-            all.insert(file.path.clone(), saved(&key(session, dir, &file.path)));
+            let mut saves = saved(&key(session, dir, &file.path));
+            let history = match file.parts.as_slice() {
+                [part] if file.before == "000000" && !file.unsupported => History::Added {
+                    text: &part.new,
+                    saves,
+                    lines: None,
+                },
+                _ => {
+                    // Keep ties in original order when the combined list is reversed.
+                    saves.reverse();
+                    History::Blocks(saves)
+                }
+            };
+            all.insert(file.path.as_str(), history);
         }
         let mut query = "order=desc".to_owned();
         'pages: loop {
@@ -176,7 +326,9 @@ pub(super) async fn collect(
                 scope = Scope::HistoryUnavailable;
                 break;
             };
-            for msg in page.messages {
+            // The API pages backwards, but the desktop decoder sorts each page
+            // oldest first. Undo messages, tool calls and files newest first.
+            for msg in page.messages.into_iter().rev() {
                 if let Message::Notice(notice) = &msg
                     && matches!(notice.kind, NoticeKind::Moved { .. })
                 {
@@ -185,7 +337,7 @@ pub(super) async fn collect(
                 let Message::Assistant(step) = msg else {
                     continue;
                 };
-                for part in step.parts.iter() {
+                for part in step.parts.iter().rev() {
                     let Part::Tool(tool) = part else { continue };
                     if tool.status != ToolStatus::Completed
                         || !matches!(
@@ -206,7 +358,7 @@ pub(super) async fn collect(
                     let Some(files) = metadata["files"].as_array() else {
                         continue;
                     };
-                    for item in files {
+                    for item in files.iter().rev() {
                         let Some(file) = item["file"].as_str() else {
                             continue;
                         };
@@ -216,10 +368,12 @@ pub(super) async fn collect(
                             .unwrap_or(path)
                             .to_str()
                             .unwrap_or("");
-                        let Some(edits) = all.get_mut(path.trim_start_matches("./")) else {
+                        let Some(history) = all.get_mut(path.trim_start_matches("./")) else {
                             continue;
                         };
-                        if edits.len() >= 1024 {
+                        if matches!(history, History::Done(_))
+                            || matches!(history, History::Blocks(edits) if edits.len() >= 1024)
+                        {
                             continue;
                         }
                         if let Some(patch) = item["patch"].as_str() {
@@ -228,9 +382,10 @@ pub(super) async fn collect(
                                 scope = Scope::HistoryUnavailable;
                                 break 'pages;
                             };
-                            for part in parts.into_iter().take(1024 - edits.len()) {
-                                edits.push(Edit::from_part(&part, step.created));
-                            }
+                            let time = tool.payload.summary().ran().unwrap_or(step.created);
+                            history.patch(item["status"].as_str(), &parts, time);
+                        } else if !matches!(history, History::Blocks(_)) {
+                            *history = History::Done(Origin::Review);
                         }
                     }
                 }
@@ -243,28 +398,25 @@ pub(super) async fn collect(
                 .finish();
         }
     }
+    let origins: Vec<_> = changes
+        .iter()
+        .map(|file| {
+            let fallback = if file.unsupported {
+                Origin::Review
+            } else {
+                Origin::Other
+            };
+            all.remove(file.path.as_str())
+                .filter(|_| !file.unsupported)
+                .unwrap_or(History::Done(fallback))
+                .origins(file)
+        })
+        .collect();
+    drop(all);
     let mut files: Vec<Pick> = changes
         .into_iter()
-        .map(|file| {
-            let mut edits = all.remove(&file.path).unwrap_or_default();
-            edits.sort_by_key(|e| e.time);
-            let origins: Vec<_> = file
-                .parts
-                .iter()
-                .map(|block| {
-                    if file.unsupported {
-                        return Origin::Review;
-                    }
-                    if edits.is_empty() {
-                        return Origin::Other;
-                    }
-                    if matches(&edits, block) {
-                        Origin::Session
-                    } else {
-                        Origin::Review
-                    }
-                })
-                .collect();
+        .zip(origins)
+        .map(|(file, origins)| {
             let checked = origins.iter().map(|o| *o == Origin::Session).collect();
             Pick {
                 file,
