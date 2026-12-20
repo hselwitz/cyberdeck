@@ -150,9 +150,14 @@ pub const DOCK_W: f32 = CONTENT_W + 2.0 * DOCK_SIDE;
 /// from this radius.
 pub const COMPOSER_RADIUS: f32 = 4.0;
 
+/// Whether `p` is Cyberdeck's own theme.
+pub fn cyberdeck(p: &Pal) -> bool {
+    crate::themes::all().get(p.theme).is_some_and(|theme| theme.id == "cyberdeck")
+}
+
 /// Graphite keeps a raised composer on both the light and dark workspace.
 pub fn composer_fill(p: &Pal) -> Color {
-    if p.dark || crate::themes::all().get(p.theme).is_some_and(|theme| theme.id == "cyberdeck") {
+    if p.dark || cyberdeck(p) {
         return p.layer1;
     }
     p.bg_base

@@ -45,10 +45,11 @@ fn apply_card_surface_in(
     } else {
         box_el
     };
-    underlay
-        .fill(composer_fill(p))
-        .elevate(p.raised)
-        .box_shadow(Pal::ring_in(p.border))
+    // Cyberdeck's composer sits flat in its outline: a drop shadow would trace the square corner
+    // its 45° cut takes away, outside the card where the cut's cap can't reach.
+    let card = underlay.fill(composer_fill(p));
+    let card = if opencode_ui::style::cyberdeck(p) { card } else { card.elevate(p.raised) };
+    card.box_shadow(Pal::ring_in(p.border))
         .clip_soft(0.0)
 }
 
