@@ -1,6 +1,6 @@
 # Identities
 
-Status: **Shipped**, without a flag, with the parts listed under [Implementation status](#implementation-status) still to do. User docs: `services/site/src/docs/content/enterprise.mdx` ("Company sign-in" and "AI gateways").
+Status: **Shipped**, without a flag, with the parts listed under [Implementation status](#implementation-status) still to do. User docs: [upstream enterprise documentation](https://opencode.ai/docs/enterprise/) ("Company sign-in" and "AI gateways").
 
 ## Overview
 

@@ -21,7 +21,6 @@ if ! git diff --quiet "$GITHUB_SHA" origin/dev -- \
   bun.lock \
   package.json \
   ':(glob)packages/*/package.json' \
-  ':(glob)services/*/package.json' \
   flake.nix \
   flake.lock \
   nix/node_modules.nix \

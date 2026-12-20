@@ -72,7 +72,7 @@ The verified user configuration references a mode-600 file at `~/.config/cyberde
 }
 ```
 
-For a compatible service, replace the illustrative URL and model ID below. Omit apiKey for an unauthenticated endpoint. The same adapter accepts a local inference server's base URL. No local inference is configured here. See [upstream provider recipes](services/site/src/docs/content/providers.mdx).
+For a compatible service, replace the illustrative URL and model ID below. Omit apiKey for an unauthenticated endpoint. The same adapter accepts a local inference server's base URL. No local inference is configured here. See [upstream provider recipes](https://opencode.ai/docs/providers/).
 
 ```json
 {

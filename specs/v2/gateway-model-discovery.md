@@ -2,7 +2,7 @@
 
 Status: **Shipped**, without a flag: `discovery: { format, path? }` with the `openai`, `openrouter` and `litellm`
 formats works in releases. Everything listed under [Open questions](#open-questions) is still undecided. User docs:
-`services/site/src/docs/content/providers.mdx` ("Gateway model discovery").
+[Upstream provider documentation](https://opencode.ai/docs/providers/) ("Gateway model discovery").
 
 Companion to [Identities](./identities.md). Related: #40524, #55354, #57161, #68132, #48938, #58122.
 

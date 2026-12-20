@@ -1,20 +1,6 @@
-# Contributing to OpenCode
+# Contributing to Cyberdeck
 
-The changes most likely to be accepted are:
-
-- Bug fixes
-- Additional LSPs and formatters
-- LLM performance improvements
-- Environment-specific fixes
-- Missing standard behavior
-- Documentation improvements
-
-UI and core product features require design review before implementation. If you are unsure whether a change fits, ask a maintainer or choose an issue labeled [`help wanted`](https://github.com/anomalyco/opencode/issues?q=is%3Aissue%20state%3Aopen%20label%3Ahelp-wanted), [`good first issue`](https://github.com/anomalyco/opencode/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22), [`bug`](https://github.com/anomalyco/opencode/issues?q=is%3Aissue%20state%3Aopen%20label%3Abug), or [`perf`](https://github.com/anomalyco/opencode/issues?q=is%3Aopen%20is%3Aissue%20label%3A%22perf%22).
-
-Want to take on an issue? Leave a comment and a maintainer may assign it unless it is already being worked on.
-
-> [!NOTE]
-> PRs that ignore these guardrails will likely be closed.
+Cyberdeck is a macOS desktop fork of OpenCode. Start with the [build and launch instructions](README.md#build-and-launch) and the [architecture guide](cyberdeck/architecture.md). See [Cyberdeck issues](https://github.com/hselwitz/cyberdeck/issues) for existing work.
 
 ## Adding Providers
 
@@ -42,7 +28,6 @@ Other interfaces have root scripts (run the backend alongside the client in sepa
 ```bash
 bun dev serve --port 4096
 bun run dev:desktop
-bun run dev:site
 ```
 
 For **OpenCode (Rune)** in `packages/desktop`, always run Cargo and `scripts/*` commands with `packages/desktop` as the working directory — never pass `--manifest-path packages/desktop/Cargo.toml` from the monorepo root:
@@ -88,9 +73,9 @@ Follow the repository [style guide](./AGENTS.md).
 
 ### Link Issues When Required
 
-Bug fixes, chores, and tests must reference an existing issue. Documentation, refactor, and feature PRs are exempt from the automated linked-issue check. When required, use `Fixes #123` or `Closes #123` in the PR description.
+Bug fixes, chores, and tests must reference an existing issue. Documentation, refactor, and feature PRs are exempt. When required, use `Fixes #123` or `Closes #123` in the PR description.
 
-Before implementing new functionality, open a feature request describing the problem, why it belongs in OpenCode, and your proposed approach if you have one. Wait for design approval before opening the implementation PR.
+For proposed functionality, describe the problem, why it belongs in Cyberdeck, and your approach in a feature request.
 
 Base branches on `dev` and complete the provided pull request template.
 
@@ -118,6 +103,4 @@ Examples:
 
 ## Issues
 
-Bug reports and feature requests must use their issue templates. Blank issues are not allowed; ask support and how-to questions in the [Discord community](https://discord.gg/opencode).
-
-Automated checks flag missing templates, placeholder text, AI-generated walls of text, and missing meaningful content. You have two hours to correct a flagged issue before it closes automatically. Ask a maintainer if an issue was flagged incorrectly.
+Use the issue templates for bug reports and feature requests. Include enough detail to reproduce a problem or understand the proposed change.
