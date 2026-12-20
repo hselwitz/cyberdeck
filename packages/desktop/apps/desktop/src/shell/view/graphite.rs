@@ -58,7 +58,6 @@ pub(super) fn context(s: &App, p: &Pal) -> El {
     let font = TextStyle::new(14.0, 600.0).lh(20.0);
     let switch = row().key("deck-context").role("button").label(name)
         .help(match dir {
-            Some(path) if opencode_kit::path::is_scratch(path) => "Switch project".to_owned(),
             Some(path) => format!("Switch project · {path}"),
             None => "Open project".to_owned(),
         })
@@ -78,9 +77,9 @@ pub(super) fn context(s: &App, p: &Pal) -> El {
         if let Some(root) = crate::files::workbench::local(s) {
             let server = crate::servers::runtime::active(s);
             let branches = &s.sidebar_inbox.branches;
-            if opencode_kit::path::is_scratch(root) {
-                bar = bar.child(text(root.to_owned()).font(META).color(p.muted).truncate_head().min_w(0.0).shrink());
-            } else if let Some(branch) = branches.get(server, root).or_else(|| branches.is_detached(server, root).then_some("Detached HEAD")) {
+            if !opencode_kit::path::is_scratch(root)
+                && let Some(branch) = branches.get(server, root).or_else(|| branches.is_detached(server, root).then_some("Detached HEAD"))
+            {
                 bar = bar.child(el().w(1.0).h(16.0).fill(p.border))
                     .child(row().key("deck-checkout").role("button").label(format!("Switch branch · {branch}"))
                         .help(format!("Switch checkout branch · {root}")).focus_inset(p)
@@ -96,54 +95,61 @@ pub(super) fn context(s: &App, p: &Pal) -> El {
     } else {
         row().w_full().center_y().gap(4.0).mb(6.0).child(switch.grow(1.0))
     };
-    bar
-        .children((!s.settings_open() && !s.narrow()
-            && crate::files::workbench::local(s).is_some_and(|dir| !opencode_kit::path::is_scratch(dir)))
-            .then(|| (if shared {
-                    action(p, "deck-changes", &ic::REVIEW, "Changes").help("Files Changed")
-                        .fill(if s.side_tab_visible(crate::review::REVIEW_KEY) { p.layer2 } else { Color::TRANSPARENT })
-                } else {
-                    tool(p, "deck-changes", &ic::REVIEW, "Files Changed", s.side_tab_visible(crate::review::REVIEW_KEY))
-                })
-                .on_press(|s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, None, tx))))
-        .children((s.workspace_id().is_some() && !s.settings_open()).then(||
-            tool(p, "deck-terminal", &ic::TERMINAL, t!("plugin.terminal.tab.title"), false)
-                .on_press(|s: &mut App, tx: &mut Tx| s.toggle_terminal(tx))))
+    if shared || chrome().row_h > 0.0 {
+        return bar;
+    }
+    bar.children(workbench_tools(s, p))
 }
 
-pub(super) fn tools(s: &App, p: &Pal) -> Option<El> {
-    use crate::files::explorer::{Mode, mode};
+pub(super) fn workbench_tools(s: &App, p: &Pal) -> Option<El> {
+    use crate::files::explorer::{self, Page};
+    if !explorer::available(s) {
+        return None;
+    }
+    let shown = explorer::visible(s);
+    let button = |key, glyph, label: &'static str, active| {
+        action(p, key, glyph, label)
+            .gap(6.0).px(8.0).h(28.0)
+            .fill(if active { p.layer2 } else { Color::TRANSPARENT })
+            .checked(active)
+    };
+    Some(row().gap(3.0).center_y()
+        .child(button("deck-files", &ic::FOLDER, "Files", shown == Some(Page::Files))
+            .help("Browse project files")
+            .preserve_focus_on_press(true)
+            .on_press(explorer::open_files))
+        .children(explorer::can_search(s).then(||
+            tool(p, "deck-search-code", &ic::MAGNIFYING_GLASS, "Find in files", shown == Some(Page::Search))
+                .help_keys(crate::keymap::sequence::caps(&crate::keymap::command_strokes(s, "files.find")))
+                .preserve_focus_on_press(true)
+                .checked(shown == Some(Page::Search))
+                .on_press(explorer::open_search)))
+        .children(crate::files::workbench::local(s).is_some_and(|dir| !opencode_kit::path::is_scratch(dir)).then(||
+            button("deck-changes", &ic::REVIEW, "Changes", s.side_tab_visible(crate::review::REVIEW_KEY))
+                .help("Files Changed")
+                .on_press(|s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, None, tx))))
+        .child(tool(p, "deck-terminal", &ic::TERMINAL, t!("plugin.terminal.tab.title"), false)
+            .help_keys(crate::keymap::TERMINAL_TOGGLE.keycaps())
+            .on_press(|s: &mut App, tx: &mut Tx| s.toggle_terminal(tx))))
+}
+
+pub(super) fn tools(s: &App, p: &Pal) -> El {
     use crate::keymap::Bind;
     let bar = row().w_full().center_y().gap(4.0).mb(6.0);
     let main = |key, glyph, label: &'static str| {
         action(p, key, glyph, label).grow(1.0).min_w(0.0).help(label)
     };
-    match mode(s) {
-        Mode::Sessions => Some(bar
-            .child(main("nav-new", &ic::PLUS, t!("command.session.new"))
-                .border(1.0, p.border_muted).fill(p.layer1)
-                .children((sidebar::effective_w(s) >= 226.0).then(|| spacer()))
-                .children((sidebar::effective_w(s) >= 226.0).then(|| opencode_ui::keymap::keycaps(p, Bind::TabNew)))
-                .help_keys(Bind::TabNew.keycaps())
-                .preserve_focus_on_press(true)
-                .on_press(App::new_session)
-                .on_secondary_press(|s: &mut App, press, tx| crate::recently_closed::open(s, press, tx)))
-            .child(tool(p, "nav-search", &ic::MAGNIFYING_GLASS, t!("command.session.search"), false)
-                .help_keys(Bind::SessionSearch.keycaps())
-                .on_press(App::open_session_search))),
-        Mode::Files => Some(bar
-            .child(main("deck-file", &ic::MAGNIFYING_GLASS, t!("command.file.open"))
-                .help_keys(Bind::FileOpen.keycaps())
-                .on_press(App::open_file_search))
-            .child(tool(p, "deck-refresh", &ic::REFRESH, "Refresh files", false)
-                .on_press(|s: &mut App, tx: &mut Tx| {
-                    if let Some(id) = s.workspace_id().map(str::to_owned) {
-                        s.refresh_workspace_tree(&id, true);
-                        tx.instant();
-                    }
-                }))),
-        Mode::Search => None,
-    }
+    bar.child(main("nav-new", &ic::PLUS, t!("command.session.new"))
+            .border(1.0, p.border_muted).fill(p.layer1)
+            .children((sidebar::effective_w(s) >= 226.0).then(|| spacer()))
+            .children((sidebar::effective_w(s) >= 226.0).then(|| opencode_ui::keymap::keycaps(p, Bind::TabNew)))
+            .help_keys(Bind::TabNew.keycaps())
+            .preserve_focus_on_press(true)
+            .on_press(App::new_session)
+            .on_secondary_press(|s: &mut App, press, tx| crate::recently_closed::open(s, press, tx)))
+        .child(tool(p, "nav-search", &ic::MAGNIFYING_GLASS, t!("command.session.search"), false)
+            .help_keys(Bind::SessionSearch.keycaps())
+            .on_press(App::open_session_search))
 }
 
 pub(super) fn workspace(s: &App, p: &Pal) -> El {
@@ -195,8 +201,10 @@ pub(super) fn start(s: &App, p: &Pal, height: f32) -> El {
             .child(action(p, "deck-open", &ic::FOLDER, t!("command.file.open"))
                 .help(t!("command.file.open")).help_keys(crate::keymap::Bind::FileOpen.keycaps())
                 .on_press(App::open_file_search))
-            .children((s.shows_sidebar() && crate::files::explorer::can_search(s)).then(||
+            .children(crate::files::explorer::can_search(s).then(||
                 action(p, "deck-find", &ic::MAGNIFYING_GLASS, "Find in files")
+                    .help("Find in files")
+                    .help_keys(crate::keymap::sequence::caps(&crate::keymap::command_strokes(s, "files.find")))
                     .on_press(crate::files::explorer::open_search)))
             .child(action(p, "deck-start-terminal", &ic::TERMINAL, t!("plugin.terminal.tab.title"))
                 .on_press(|s: &mut App, tx: &mut Tx| s.toggle_terminal(tx)))

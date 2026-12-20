@@ -164,6 +164,7 @@ pub(crate) fn visibility_stamp(app: &App) -> Option<u64> {
     let sess_ver = crate::session_cost::sessions_structural_version(app);
     let mut h = DefaultHasher::new();
     mode.hash(&mut h);
+    slots.version(&super::super::explorer::EXPLORER).hash(&mut h);
     [
         (Tracked::id(&app.route), Tracked::version(&app.route)),
         (Tracked::id(&app.tabs), Tracked::version(&app.tabs)),

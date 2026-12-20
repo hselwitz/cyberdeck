@@ -256,7 +256,7 @@ pub(super) fn region_inputs(s: &App, p: &Pal) -> impl std::hash::Hash {
         crate::plugin_host::ui::tooltip::slot_version_any(s, &["slot:sidebar.header:", "slot:sidebar.section:", "slot:sidebar.footer:", "titlebar:"]),
         crate::keymap::overrides::version(),
         (sidebar_sessions_stamp(s), s.kernel.slots.version(&crate::subagents::WORKING_JOBS)),
-        (s.browser_heard_stamp(), crate::files::explorer::stamp(s), crate::panels::structural_version(s)),
+        (s.browser_heard_stamp(), crate::panels::structural_version(s)),
         if s.shows_sidebar() { crate::shell::navigation::drafts::drafts_restore_stamp(s) } else { 0 },
         (
             crate::servers::runtime::servers_semantic_digest(),
@@ -319,8 +319,7 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
                 .children(header_slots_iter.take().unwrap_or_default())
         }))
         .children((!chrome.workspace_header()).then(|| super::graphite::context(s, p)))
-        .children((!home).then(|| crate::files::explorer::tabs(s, p)).flatten())
-        .children((!home).then(|| super::graphite::tools(s, p)).flatten())
+        .children((!home).then(|| super::graphite::tools(s, p)))
         .children({
             let sections = crate::plugin_host::sidebar_section_slots(s, p);
             (!sections.is_empty()).then(|| col().key("plugin-sidebar-sections").w_full().mt(10.0).gap(8.0).children(sections))
@@ -373,7 +372,6 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
 /// keyboard navigation never drift apart.
 fn list(s: &App, p: &Pal) -> El {
     use crate::tabs::actions::NavSurface;
-    if let Some(view) = crate::files::explorer::view(s, p) { return view; }
     match s.nav_surface() {
         NavSurface::Sessions => crate::shell::navigation::list::view(s, p),
         NavSurface::Tabs => crate::shell::navigation::tabs::vertical(s, p),

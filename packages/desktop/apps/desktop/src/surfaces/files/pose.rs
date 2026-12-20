@@ -123,18 +123,14 @@ pub(crate) fn pane_pose_bottom_corners_impl(
     }
     let path = tab_key.strip_prefix("file:").and_then(data::file_tab_path)?;
     let _ = certified_html_page(app, session_id, &path)?;
-    let ps = rune::Tracked::untracked(&app.workspace_panes.panel_sidebar);
-    let single_pane = crate::plugin_host::native::sidebar::PanelSidebar::is_single_pane(pane_w);
-    let opened = ps.is_opened(crate::plugin_host::native::sidebar::Tree::Files, pane_w);
-    if single_pane && opened {
-        return None;
-    }
-    if !opened {
+    let tabs = &app.session_side(app.panel_root(session_id))?.tab_state.tabs;
+    if crate::panels::tabs::session_tab_pane(tabs, tab_key) != crate::panels::SessionPane::Side
+        || !super::explorer::beside_document(app, pane_w)?
+    {
         return Some([0.0, 0.0]);
     }
     let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
-    let sidebar_on_left = (ps.side == crate::plugin_host::native::sidebar::Side::Start) != rtl;
-    Some(if sidebar_on_left { [0.0, 10.0] } else { [10.0, 0.0] })
+    Some(if rtl { [0.0, 10.0] } else { [10.0, 0.0] })
 }
 
 /// Narrow untracked stamp (`0` when no `.html`/`.htm` tab is open) keeping `side-body` and
@@ -169,9 +165,7 @@ pub(crate) fn pose_chrome_stamp_impl(app: &App) -> u64 {
         crate::view::pose::timeline_owns_pose(app).is_some(),
         app.effective_zoom_untracked().to_bits(),
         opencode_i18n::direction() == opencode_i18n::Direction::Rtl,
-        ps.files_tree_shown,
-        ps.side,
-        ps.narrow_pane,
+        super::explorer::beside_document(app, app.side_width(side.laid_w.get())),
         ps.width.map(f32::to_bits),
         ps.is_dragging(),
         has_custom_html_viewer(app),

@@ -2,27 +2,42 @@ use super::{
     App, Document, Edit, El, File, LABEL, META, Pal, TextEdit, TextStyle, Tx, View, Save, WORK, chip,
     col, doc, edited, local, reload, row, text,
 };
-use crate::plugin_host::native::sidebar;
+use crate::files::explorer;
 use opencode_feature_panels::PanelViewCtx;
 use opencode_ui::focus::FocusExt;
-use rune::{el, icon};
-use rune_theme_opencode::icons::FOLDER;
+use rune::el;
 
 pub(crate) fn render(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
-    let dir = local(s)?;
-    if ctx.plugin == "review" && !ctx.mobile && s.workspace_id() == Some(ctx.session_id) {
-        return Some(super::repo::panel(s, p, ctx, dir));
-    }
-    if ctx.directory != dir || ctx.mobile || ctx.plugin != "file" {
+    if ctx.mobile || s.workspace_id() != Some(ctx.session_id) {
         return None;
     }
-    let path = ctx.tab.file.as_ref()?;
-    if !super::owns(s, ctx.session_id, path) {
+    if ctx.plugin == "review" {
+        return Some(super::repo::panel(s, p, ctx, local(s)?));
+    }
+    if ctx.plugin != "file" || s.narrow() || !rune::Tracked::untracked(&s.plugins).is_builtin_plugin("file") {
         return None;
     }
+    let document = |width| {
+        let ctx = &PanelViewCtx { pane_size: (width, ctx.pane_size.1), ..*ctx };
+        if let Some(path) = ctx.tab.file.as_deref()
+            && super::owns(s, ctx.session_id, path)
+            && local(s) == Some(ctx.directory)
+        {
+            return file_view(s, p, ctx, path, width);
+        }
+        crate::plugin_host::panels::render(s, p, ctx)
+    };
+    if ctx.pane != crate::panels::SessionPane::Side {
+        return Some(document(ctx.pane_size.0));
+    }
+    Some(explorer::layout(s, p, ctx, document))
+}
+
+fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -> El {
+    let dir = ctx.directory;
     let file = File {
         dir: dir.to_owned(),
-        path: path.clone(),
+        path: path.to_owned(),
     };
     let state = s.kernel.slots.get(&WORK);
     let blank = Document::default();
@@ -33,11 +48,6 @@ pub(crate) fn render(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
     let preview_file = file.clone();
     let edit_file = file.clone();
     let diff_file = file.clone();
-    let width = ctx.pane_size.0;
-    let tree = s
-        .workspace_panes
-        .panel_sidebar
-        .is_opened(sidebar::Tree::Files, width);
     let mut bar = row()
         .w_full()
         .h(34.0)
@@ -45,26 +55,11 @@ pub(crate) fn render(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
         .center_y()
         .gap(3.0)
         .fill(p.layer1)
-        .children((!tree && !edit).then(|| {
-            el().key("files-tree-toggle")
-                .role("button")
-                .label_static("Show file tree")
-                .help("Show file tree")
-                .size(26.0, 26.0)
-                .center()
-                .radius(5.0)
-                .focus_inset(p)
-                .hover(p.hover)
-                .press(p.pressed)
-                .on_press(move |s: &mut App, tx: &mut Tx| sidebar::show_file_tree(s, width, tx))
-                .on_secondary_press(sidebar::tree_menu)
-                .child(icon(&FOLDER, 15.0).color(p.icon_muted))
-        }))
         .child(
-            text(path.clone())
+            text(path.to_owned())
                 .font(META)
                 .color(p.muted)
-                .help(path.clone())
+                .help(path.to_owned())
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
@@ -193,11 +188,11 @@ pub(crate) fn render(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
                     })
             })));
     }
-    let content = match &d.mode {
-        View::Preview => crate::plugin_host::panels::render(s, p, ctx),
-        View::Edit => editor(p, file, d.edit.as_ref()?),
+    let content = match (&d.mode, &d.edit) {
+        (View::Edit, Some(edit)) => editor(p, file, edit),
+        _ => crate::plugin_host::panels::render(s, p, ctx),
     };
-    Some(outer.child(content))
+    outer.child(content)
 }
 
 pub(super) fn begin(s: &mut App, file: &File, tx: &mut Tx) {
@@ -237,6 +232,7 @@ fn load_editor(s: &mut App, file: &File, discard: bool, tx: &mut Tx) {
         d.error = None;
     }
     d.mode = View::Edit;
+    s.promote_preview_tab(&crate::files::data::file_tab_key(&file.path));
     tx.focus_when_shown("deck-editor", false);
     tx.instant();
 }

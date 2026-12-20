@@ -10,6 +10,31 @@ use super::{app_link_directory, reply, split};
 use crate::App;
 
 impl App {
+    pub(crate) fn on_workbench_tab_closing(&mut self, sid: &str, key: &str, pane: crate::panels::SessionPane, tx: &mut Tx) {
+        let root = self.panel_root(sid).to_owned();
+        let targets = std::iter::once(sid).chain((root != sid).then_some(root.as_str()));
+        if key == crate::review::REVIEW_KEY {
+            split::cancel_review_opens(self);
+            for target in targets {
+                crate::shell::memory_reclaim::on_review_closed(self, target, tx);
+            }
+            return;
+        }
+        let path = key.strip_prefix("file:").and_then(data::file_tab_path);
+        split::cancel_file_opens(self, path.as_deref());
+        let Some(path) = path else {
+            tx.request_cold_trim();
+            return;
+        };
+        if let Some(m) = split::ready_module(self) {
+            for target in targets {
+                (m.close_file_tab)(self, target, &path);
+            }
+        }
+        crate::shell::memory_reclaim::on_heavy_view_closed(self, tx);
+        super::explorer::after_close(self, sid, pane);
+    }
+
     /// Whether any concrete `file:*` tab or the workspace file tree is currently visible.
     pub(crate) fn files_visible(&self) -> bool {
         split::ready_module(self).is_some_and(|m| (m.files_visible)(self))

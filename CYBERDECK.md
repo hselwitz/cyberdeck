@@ -7,10 +7,8 @@ Native Apple Silicon development build, based on [OpenCode v2.6.4](https://githu
 Click the project name or **Open project** in the window header. Select a local folder or choose **Add project**. Files, code search and the terminal work before you send a message. Opening or switching projects leaves session history unchanged. Unsent work appears under Drafts. The first send starts the conversation. Select the sidebar layout in Settings → Preferences if you use horizontal tabs.
 
 - **Layout** — Drag either divider to resize. Use the top-left sidebar button (⌘⇧B) or the top-right workbench button (⌘⇧R) to hide and reopen each pane.
-- **Standalone task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use **Sessions** to resume previous conversations.
-- **Files** shows the workspace tree and Git change markers. Click a folder to expand it, click a file to preview, or double-click to keep it open. Click the folder heading to refresh. Press ⌘P for quick open. The local workspace remembers expanded folders and source scroll positions. An explicit search jump takes priority.
-- **Search** runs a case-insensitive literal search with macOS Git in the workspace directory. Press Return to search. Standard ignore rules apply. The first 100 matching lines are shown, with a 4 MiB output limit. Each match shows the filename, line number, parent folder and an excerpt. Select a result to highlight the line. Searches do not call a model or attach files to a prompt.
-- **Sessions** returns to the conversation list. Choose **New session** (⌘T) to start a conversation in the current project. Cyberdeck remembers the Files or Sessions choice per project. Search text is temporary. Open **Terminal** with the icon next to the project name. Home, Automations and Settings are beside Standalone task in the footer.
+- **Standalone task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Hover over the project name for the full path. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use the left sidebar to resume previous conversations.
+- **New session** (⌘T) starts a conversation in the current project. The left sidebar keeps your conversations in view while you browse files. Use its magnifying glass (⇧⌘F) to search sessions. Home, Automations and Settings are beside Standalone task in the footer.
 
 ## Image generation
 
@@ -20,9 +18,20 @@ Cyberdeck routes `generate_image` through the Codex CLI bundled with ChatGPT for
 
 **ChatGPT Auto** is the only verified option. Ask for quality, aspect ratio and resolution in the prompt as preferences. Codex chooses the renderer. Cyberdeck ignores provider image defaults, rejects named models and stops if ChatGPT sign-in or generation fails. It never switches to an API key for this tool. Existing tool and file permissions apply.
 
+## Right workbench
+
+Click **Files** at the top right to browse the project. Click a folder to expand it, click a file to preview it, or double-click to keep it open. Choosing **Edit** also keeps the tab. Closing the last file in an otherwise empty workbench returns to the tree.
+
+![A session beside a TypeScript preview and the pinned file tree](cyberdeck/readme/workbench.png)
+
+- **Files** toggles the navigator beside an open document. Pin it to keep it open as you select files. Drag its inner edge to resize it. Cyberdeck remembers the pin per checkout. In a compact workbench the tree fills the pane until you choose a file or press Escape. Widen the workbench to see a pinned tree again.
+- **Filter files** narrows the tree by filename. Use the magnifying glass above the filter or press ⌘P for quick open. The refresh button reloads the tree. Local workspaces remember expanded folders and source scroll positions.
+- **Find in files** (⌥⌘F) is the magnifying glass next to **Files**. Enter text and press Return to search the local workspace. Select a result to jump to its line. Reopen Find in files to return to your results. Search uses macOS Git with case-insensitive literal matching, standard ignore rules, a 100-line limit and a 4 MiB output limit. Searches stay local and do not attach files to a prompt.
+- **Changes** opens the review list and diff in the same workbench. Select the document tab to return to your file. **Terminal** is at the far right of the window header.
+
 ## Editing and review
 
-Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. In Preview, the folder button opens the file tree. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
+Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works in both Preview and Edit. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
 
 Click **Changes** beside Terminal to open **Files Changed**, even before sending a prompt. **View diff** in a file tab opens the same review. In a narrow pane this button reads **Diff**. Files Changed updates automatically while open. Finishing a run keeps your current tab in place.
 
@@ -60,7 +69,7 @@ Open **Activity** at the bottom of the sidebar or press ⌘⇧I. With the sideba
 
 **Needs you** puts pending approvals and questions first. The count includes these waiting sessions. **Working** shows the current action and elapsed time when available. A session with several subagents counts once. **Recent** keeps up to eight results from the past 24 hours on the connected service.
 
-In **Sessions**, amber means input is needed and a pulsing teal dot means work is in progress. An unread success is green, a failure is red and an interrupted run is muted. Viewing the result clears its unread marker. A quiet row has no activity indicator. When a standalone task is open, the sidebar and session search show standalone tasks together.
+In the conversation list, amber means input is needed and a pulsing teal dot means work is in progress. An unread success is green, a failure is red and an interrupted run is muted. Viewing the result clears its unread marker. A quiet row has no activity indicator. When a standalone task is open, the sidebar and session search show standalone tasks together.
 
 The current action can name a file, test run, build, Git inspection or code search. After a successful run, Activity and the area above the prompt can show the files changed and counts of successful tools. In a local Git checkout, **View changes** opens the current Git diff at the first reported file. If the file falls outside **This session**, Cyberdeck shows all changes so you can see the requested file.
 
@@ -76,7 +85,7 @@ Disable **Message previews** to hide response text, error details and request ch
 
 Open **Home** to search sessions across projects. Pick a project on the left to filter the list, or **All projects** to clear the filter. With the sidebar collapsed, the project list moves into Home or into the search field on smaller screens. Inside a workspace, the sidebar and session search stay scoped to the project. Command-O searches projects and sessions.
 
-The default sidebar layout keeps the project, checkout, **Changes** and Terminal in the window header when you hide either pane. A local draft also offers **Open file**, **Find in files** and **Terminal** when there is room. The top-right toggle reopens the workbench. Horizontal tabs remain available under Settings → Preferences.
+The window header keeps the project and workbench controls available when you hide either pane. A local draft also offers **Open file**, **Find in files** and **Terminal** when there is room. Horizontal tabs remain available under Settings → Preferences.
 
 The session title shows the current run state. Click **Context** above the prompt for the token breakdown. The meter includes cost when the provider reports spend. For supported subscription providers, the rings in the sidebar show the amount used. Click them for reset times.
 
@@ -157,7 +166,7 @@ git -C "$demo" -c user.name=Cyberdeck -c user.email=test@example.org commit -qm 
 echo "$demo"
 ```
 
-Before sending anything, open **Files** and select `double.mjs`. Search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Drag both dividers and hide and reopen each pane. Check that the document stays open. Select **Standalone task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
+Before sending anything, open **Files** in the top right and select `double.mjs`. Press ⌥⌘F, search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Widen the workbench, pin the tree and drag its divider. Narrow the workbench and reopen **Files**. Press Escape to return to the source. Hide and reopen each pane. Check that the document stays open and the sidebar still shows conversations. Select **Standalone task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
 
 Choose **Edit**, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Leave Files Changed open and edit the file in Terminal. Confirm the diff updates, then restore the original text.
 

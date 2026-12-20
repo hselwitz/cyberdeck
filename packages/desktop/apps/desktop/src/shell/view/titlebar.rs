@@ -137,6 +137,9 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         if chrome.workspace_header() {
             built = built.tabs(super::graphite::context(s, p));
         }
+        if let Some(tools) = super::graphite::workbench_tools(s, p) {
+            built = built.trailing(tools);
+        }
         if let Some(items) = crate::plugin_host::titlebar_items(s, p) {
             let items = match ui_direction() {
                 rune::Direction::Rtl => items.ml(12.0),
@@ -184,6 +187,9 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         Some(pins) => bar.leading(pins),
         None => bar,
     };
+    if let Some(tools) = super::graphite::workbench_tools(s, p) {
+        bar = bar.trailing(tools);
+    }
     if let Some(items) = crate::plugin_host::titlebar_items(s, p) {
         let items = match ui_direction() {
             rune::Direction::Rtl => items.ml(12.0),

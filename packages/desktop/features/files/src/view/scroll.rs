@@ -114,6 +114,7 @@ pub fn tree_width_generation() -> u64 {
 pub fn tree_scroll<H: 'static>(p: &Pal, key: &str, sid: &str, rows: El) -> El {
     let watched = scroll_slot(key, sid);
     let vp_slot = watched.clone();
+    let restore = TREE_SCROLLS.with_borrow(|m| m.get(&watched).map(|at| at[0]));
     let viewport = col()
         .w_full()
         .grow(1.0)
@@ -129,6 +130,13 @@ pub fn tree_scroll<H: 'static>(p: &Pal, key: &str, sid: &str, rows: El) -> El {
                 let _ = m.insert(watched.clone(), [at.offset[1], at.viewport[1], at.max[1]]);
             });
         });
+    // The compact workbench unmounts the tree while a document is showing.
+    let viewport = match restore {
+        Some(y) if key == "files-tree" && y > 0.0 => viewport.on_mount_any(move |tx| {
+            tx.scroll_to_instant("files-tree", 0.0, y);
+        }),
+        _ => viewport,
+    };
     let scroll = opencode_ui::scroller::scroller(key)
         .scroll_xy()
         .bar(opencode_ui::scroller::Bar::Tree { fg: p.muted, bg: p.bg_base })

@@ -382,9 +382,6 @@ impl FilesHost for App {
     }
 
     fn files_tree_shown_session(&self) -> Option<String> {
-        if self.shows_sidebar() && *self.sidebar_open && explorer::mode(self) == explorer::Mode::Files {
-            return self.workspace_id().map(str::to_owned);
-        }
         if self.narrow() {
             if !self.narrow_view().starts_with("file") {
                 return None;
@@ -404,12 +401,8 @@ impl FilesHost for App {
                 || !has_open_file;
             return browsing.then(|| sid.to_owned());
         }
-        let (sid, path) = self.active_file_tab()?;
-        if path.is_none() {
-            return Some(sid);
-        }
-        let pane_w = crate::plugin_host::native::sidebar::current_panel_width(self);
-        self.workspace_panes.panel_sidebar.is_opened(crate::plugin_host::native::sidebar::Tree::Files, pane_w).then_some(sid)
+        let sid = self.workspace_id()?;
+        (explorer::visible(self) == Some(explorer::Page::Files)).then(|| sid.to_owned())
     }
 
     fn session_open_file_tabs(&self, sid: &str) -> (Vec<String>, Option<String>) {
@@ -456,13 +449,8 @@ impl FilesHost for App {
         tabs
     }
 
-    fn file_tab_opening(&mut self, sid: &str, origin: crate::files::ops::OpenOrigin) {
-        // The Open file launcher's tree is Open file's: a pick there opens the file with its tree
-        // shut, as from anywhere else. Only the tree beside an open file keeps itself shown.
-        let from_launcher = self.session_open_file_tabs(sid).1.as_deref() == Some(data::OPEN_TAB_ID);
-        if origin == crate::files::ops::OpenOrigin::Elsewhere || from_launcher {
-            self.workspace_panes.panel_sidebar.files_tree_shown = false;
-        }
+    fn file_tab_opening(&mut self, sid: &str, origin: ops::OpenOrigin, preview: bool, tx: &mut Tx) {
+        explorer::picked(self, sid, preview && origin == ops::OpenOrigin::Sidebar, tx);
     }
 
     fn open_side_tab(
@@ -474,6 +462,9 @@ impl FilesHost for App {
         remove_open_tab: bool,
         tx: &mut Tx,
     ) {
+        if tab_key == data::OPEN_TAB_KEY {
+            explorer::browse(self, sid);
+        }
         workbench::navigate(self, tab_key);
         if tab_key != data::OPEN_TAB_KEY
             && self.workspace_panes.panel_sidebar.narrow_pane
@@ -641,6 +632,21 @@ impl Feature<App> for FilesFeature {
         #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
         builder.register_slot(&FILES);
         builder.register_slot(&explorer::EXPLORER);
+        builder.add_command(
+            opencode_kernel::CommandEntry::<App>::new("files.browse", "Browse project files", crate::commands::order::FILE_BROWSE, explorer::show_files)
+                .when(explorer::available),
+        );
+        builder.add_command(
+            opencode_kernel::CommandEntry::<App>::new("files.find", "Find in files", crate::commands::order::FILE_FIND, explorer::open_search)
+                .keybind("mod+alt+f")
+                .when(explorer::can_search),
+        );
+        builder.register_escape_layer(opencode_kernel::EscapeLayer::<App>::new(
+            "escape.files.navigator",
+            crate::overlays::escape_band::CHROME,
+            explorer::temporary,
+            |s, _, tx| explorer::dismiss(s, tx),
+        ));
         builder.register_slot(&workbench::WORK);
         builder.register_slot(&pdf::PDF_PREVIEWS);
         builder.register_overlay(
@@ -675,7 +681,7 @@ impl Feature<App> for FilesFeature {
         // `panels::SIDE`, while `review.poll` reads `side_open()` (`should_refresh_on_poll`).
         builder
             .schedule(crate::tick::stage::REACT_PANELS, "files.poll", |s, _, tx| {
-                explorer::poll(s) | workbench::poll(s, tx) | crate::plugin_host::native::files::poll(s, tx)
+                explorer::poll(s, tx) | workbench::poll(s, tx) | crate::plugin_host::native::files::poll(s, tx)
             })
             .after("review.poll");
     }

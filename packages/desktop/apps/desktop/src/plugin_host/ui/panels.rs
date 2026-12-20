@@ -483,8 +483,9 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
         .flatten()
         .filter(|_| more.drawn_view() == Some(crate::panels::panel_key(ctx.plugin, &spec_id).as_str()))
         .map(|n| &n.data);
-    let workbench = shared_file && ctx.tab.file.as_deref().is_some_and(|path|
-        crate::files::workbench::owns(app, ctx.session_id, path));
+    let workbench = shared_file && !app.narrow() && app.workspace_id() == Some(ctx.session_id)
+        && (ctx.pane == SessionPane::Side || ctx.tab.file.as_deref().is_some_and(|path|
+            crate::files::workbench::owns(app, ctx.session_id, path)));
     let mut ph = std::hash::DefaultHasher::new();
     (ctx.session_id, directory, instance_opt, ctx.visible, placement, w_px, h_px).hash(&mut ph);
     if !ctx.mobile {

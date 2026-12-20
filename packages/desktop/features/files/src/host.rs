@@ -376,8 +376,8 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     }
     /// A file tab is about to open in `sid` from `origin`, before the Open file launcher (if
     /// it shows) gives way to it.
-    fn file_tab_opening(&mut self, sid: &str, origin: crate::ops::OpenOrigin) {
-        let _ = (sid, origin);
+    fn file_tab_opening(&mut self, sid: &str, origin: crate::ops::OpenOrigin, preview: bool, tx: &mut Tx) {
+        let _ = (sid, origin, preview, tx);
     }
     /// Opens `tab_key` in session `sid`'s side pane. When `remove_open_tab` is true, drops the
     /// transient `file:open` placeholder tab first; when `steal_focus` is false, preserves

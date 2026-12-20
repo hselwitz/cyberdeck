@@ -277,12 +277,12 @@ panel.wide = function (env, view, props) {
     const id = props.instance || panel.OPEN;
     const path = panel.path(id);
     const launcher = path === null;
-    const bar = env.Layout.PanelSidebar();
-    const opened = bar.opened || launcher;
-    // The local workbench owns the path, file actions and collapsed tree button.
-    if (props.workbench && path && !opened) {
+    // The desktop workbench provides one navigator for both Preview and Edit.
+    if (props.workbench && path) {
         return ui.codeView({ doc: env.Workspace.OpenDocument(path), grow: 1 });
     }
+    const bar = env.Layout.PanelSidebar();
+    const opened = bar.opened || launcher;
     const atEnd = bar.side === "end";
     const main = [];
     // `session-review-v2-toolbar` while the sidebar is shut: the name and Open in, 54 in past the

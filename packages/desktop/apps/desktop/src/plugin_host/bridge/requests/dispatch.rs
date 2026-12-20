@@ -56,6 +56,13 @@ pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, 
             let is_foreground = app.panel_session_id() == Some(root.as_str());
             let quiet = background || !is_foreground;
             let target_pane = pane.map(resolved_session_pane);
+            // The built-in Open file menu and shortcut use the same navigator as Files.
+            if !quiet && key == crate::files::data::OPEN_TAB_KEY && target_pane.is_none()
+                && crate::files::explorer::available(app)
+                && rune::Tracked::untracked(&app.plugins).is_builtin_plugin("file")
+            {
+                return crate::files::explorer::show_files(app, tx);
+            }
             let run_open = |app: &mut App| {
                 use opencode_plugin_spec::OpenPanelMode as M;
                 let open_it = |app: &mut App| match mode.unwrap_or_default() {

@@ -60,6 +60,9 @@ fn on_filter_clear(host: &mut dyn FilesHost, tx: &mut Tx) {
 
 fn on_filter_key(host: &mut dyn FilesHost, ev: &KeyEvent, tx: &mut Tx) -> bool {
     host.side_quiet_clear();
+    if ev.key == rune::Key::Escape {
+        return host.handle_panels_key(ev, tx);
+    }
     [Bind::TabPrev, Bind::TabNext, Bind::PaneTabPrev, Bind::PaneTabNext]
         .iter()
         .any(|b| b.matches_tx(ev, tx))
@@ -135,6 +138,23 @@ pub fn files_sidebar<H: FilesHost + 'static>(
         text(proj_title.to_owned()).font(UI_MED).color(p.text).truncate_fade(),
         None,
     );
+    col()
+        .key("files-sidebar")
+        .w(width)
+        .h_full()
+        .fill(p.bg_base)
+        .child(header)
+        .child(sidebar_contents(s, p, session_id, ws, active_path))
+}
+
+/// Shared filter and tree, with the header and available width provided by the host.
+pub fn sidebar_contents<H: FilesHost + 'static>(
+    s: &H,
+    p: &Pal,
+    session_id: &str,
+    ws: &SessionFiles,
+    active_path: Option<&str>,
+) -> El {
     let filter_box = chrome::filter_field(
         p,
         "files-filter",
@@ -153,18 +173,15 @@ pub fn files_sidebar<H: FilesHost + 'static>(
 
     let list_area = if !ws.tree_load.is_ready() {
         tree_status_view::<H>(p, session_id, ws.tree_load)
-    } else if s.files().filter.text.trim().is_empty() {
-        workspace_tree_view::<H>(p, session_id, ws, active_path, None)
-    } else {
+    } else if !s.files().filter.text.trim().is_empty() {
         filtered_files_view(s, p, session_id, active_path, &s.files().filter.text, None)
+    } else if ws.visible_tree_rows().0.is_empty() {
+        col().role("status").px(12.0).child(text("This folder is empty").font(UI_SMALL).color(p.muted).wrap())
+    } else {
+        workspace_tree_view::<H>(p, session_id, ws, active_path, None)
     };
 
-    col()
-        .key("files-sidebar")
-        .w(width)
-        .h_full()
-        .fill(p.bg_base)
-        .child(header)
+    col().w_full().grow(1.0).min_h(0.0)
         .child(filter_box)
         .child(list_area.pt(4.0))
 }

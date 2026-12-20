@@ -517,10 +517,7 @@ pub fn open_html_in_browser(host: &mut dyn FilesHost, sid: &str, path: &str, tx:
     host.open_workspace_preview(sid, path, tx);
 }
 
-/// Opens `path` from the Files sidebar tree/filter: routes workspace HTML files to the browser
-/// pane when [`FilesHost::opens_as_page`] is true (`packages/gui-plugins/src/file/renderer.tsx`),
-/// otherwise opens the file in the Files viewer.
-/// Where a file was opened from, which decides whether the tree beside it stays shown.
+/// The navigator keeps its row under the pointer for a possible double-click.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenOrigin {
     /// The Files sidebar: its tree, or what its filter finds.
@@ -532,11 +529,7 @@ pub enum OpenOrigin {
 /// Opens `path` picked in the Files sidebar (its tree or its filter's results).
 pub fn open_workspace_file_or_page(host: &mut dyn FilesHost, path: &str, preview: bool, tx: &mut Tx) {
     let Some(sid) = host.workspace_id().map(str::to_owned) else { return };
-    if host.opens_as_page(path) {
-        open_html_in_browser(host, &sid, path, tx);
-    } else {
-        open_workspace_file_from(host, &sid, path, preview, None, true, OpenOrigin::Sidebar, tx);
-    }
+    open_workspace_file_from(host, &sid, path, preview, None, true, OpenOrigin::Sidebar, tx);
 }
 
 pub fn open_workspace_file(host: &mut dyn FilesHost, path: &str, preview: bool, line: Option<u32>, tx: &mut Tx) {
@@ -688,7 +681,7 @@ fn open_workspace_file_in_viewer(
     // Last, after `scroll_to_lines`'s `tx.instant()`: a side region this opens flies on
     // `SIDE_SPRING` (`show_pane_tab`). Removes the transient `file:open` tab once a concrete
     // file is picked (`file/renderer.tsx:128`).
-    host.file_tab_opening(sid, origin);
+    host.file_tab_opening(sid, origin, preview, tx);
     host.open_side_tab(sid, &file_tab_key(path), preview, steal_focus, true, tx);
     // Preview-tab replacement in `features/panels` overwrites the slot without firing
     // `on_side_tab_closing`, so drop displaced file buffers and server watches immediately.

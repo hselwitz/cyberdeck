@@ -101,7 +101,10 @@ fn with_sidebar_mut<R>(app: &mut App, custom_key: Option<&str>, f: impl FnOnce(&
     match custom_key {
         Some(key) => {
             let slot = app.kernel.slots.get_mut(&PLUGIN_PANEL_SIDEBARS);
-            let entry = slot.map.entry(key.to_owned()).or_default();
+            let entry = slot.map.entry(key.to_owned()).or_insert_with(|| PanelSidebar {
+                side: Side::Start,
+                ..PanelSidebar::default()
+            });
             f(entry, false)
         }
         None => f(&mut app.workspace_panes.panel_sidebar, true),
@@ -131,8 +134,7 @@ impl Tree {
 pub struct PanelSidebar {
     /// Whether Review's tree shows in a wide panel (Desktop's persisted `sidebarOpened`).
     pub review_opened: bool,
-    /// Whether the tree beside an open file shows in a wide panel; never persisted. Shut again
-    /// whenever a file opens from anywhere but that tree (`App::file_tab_opening`).
+    /// Visibility for plugin-rendered file sidebars. The desktop navigator owns its own pin.
     pub files_tree_shown: bool,
     /// The width the user dragged it to; the default until then.
     pub width: Option<f32>,
@@ -152,7 +154,7 @@ impl Default for PanelSidebar {
             review_opened: true,
             files_tree_shown: false,
             width: None,
-            side: Side::Start,
+            side: Side::End,
             narrow_pane: NarrowPane::Main,
             drag: Cell::new(SplitDragState::Idle),
             drag_was: Cell::new(None),
@@ -169,7 +171,7 @@ impl PanelSidebar {
             review_opened: v["sidebarOpened"].as_bool().unwrap_or(true),
             files_tree_shown: false,
             width: v["sidebarWidth"].as_f64().map(|w| (w as f32).clamp(MIN_W, MAX_W)),
-            side: Side::parse(v["sidebarSide"].as_str().unwrap_or_default()),
+            side: Side::parse(v["sidebarSide"].as_str().unwrap_or("end")),
             narrow_pane: NarrowPane::Main,
             drag: Cell::new(SplitDragState::Idle),
             drag_was: Cell::new(None),
@@ -313,15 +315,6 @@ fn toggle(s: &mut App, tree: Tree, tx: &mut Tx) {
     toggle_for_width(s, tree, pane_w, tx);
 }
 
-pub(crate) fn show_file_tree(s: &mut App, pane_w: f32, tx: &mut Tx) {
-    toggle_for_width(s, Tree::Files, pane_w, tx);
-}
-
-pub(crate) fn tree_menu(s: &mut App, at: PointerPress, tx: &mut Tx) {
-    let anchor = if tx.by_keys() { PopupAnchor::Key("files-tree-toggle".to_owned()) } else { at.into() };
-    open_side_menu_at(s, anchor, None, tx);
-}
-
 fn toggle_for_width(s: &mut App, tree: Tree, pane_w: f32, tx: &mut Tx) {
     tx.instant();
     s.workspace_panes.panel_sidebar.toggle_for(tree, pane_w);
@@ -366,11 +359,18 @@ fn open_side_menu_at(s: &mut App, anchor: PopupAnchor, custom_key: Option<String
 
 /// ⌘\ while a panel with the sidebar shows (Review, a file).
 pub fn key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == rune::Key::Escape && tx.focused() == Some("files-filter") {
+        return crate::files::explorer::field_key(app, ev, tx);
+    }
     // Under a New tab page the tab is still the active one, but its tree isn't drawn.
     if !Bind::TreeToggle.matches_tx(ev, tx) || !(app.is_review_active() || app.active_file_tab().is_some()) || app.new_tab_covers_active() {
         return false;
     }
     let tree = match app.active_file_tab() {
+        Some((_, Some(_))) if crate::files::explorer::available(app) => {
+            crate::files::explorer::open_files(app, tx);
+            return true;
+        }
         Some((_, Some(_))) => Tree::Files,
         // The Open file launcher's tree is locked open.
         Some((_, None)) => return false,
@@ -513,7 +513,7 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
 
 /// Desktop's `ResizeHandle` over the sidebar's inner edge (`resize-handle.css`,
 /// `session-review-v2.css`, `opencode#67765`): 8 pt wide, centred on the edge, with no hover pill.
-fn handle(width: f32, min: f32, max: f32, at: Side, custom_key: Option<String>) -> El {
+pub(crate) fn handle(width: f32, min: f32, max: f32, at: Side, custom_key: Option<String>) -> El {
     let ck_dbl = custom_key.clone();
     let pinned = match at {
         Side::Start => el().pin(Some(width - 4.0), Some(0.0), None, Some(0.0)),

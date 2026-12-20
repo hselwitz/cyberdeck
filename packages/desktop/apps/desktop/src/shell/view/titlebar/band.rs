@@ -47,8 +47,9 @@ pub(in crate::shell::view) fn titlebar_band(
             opencode_i18n::locale().id(),
             s.effective_zoom_for(cx.system_text_scale()).to_bits(),
             sidebar_open,
-            chrome_now.workspace_header().then(|| (
+            (!chrome_now.narrow).then(|| (
                 s.workspace_id(), s.settings_open(), s.home_shown(), s.side_tab_visible(crate::review::REVIEW_KEY),
+                crate::files::explorer::visible(s),
                 rune::Tracked::untracked(&s.sidebar_inbox.branches).version(),
             )),
             top.then(|| s.can_tear()),
