@@ -292,7 +292,7 @@ pub(super) fn grid(p: &Pal) -> El {
     GRID.with(|tile| {
         el().key("deck-grid").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .pixels_tile(tile, [16.0, 16.0])
-            .pixels_tint(p.text.alpha(if p.dark { 0.10 } else { 0.09 }))
+            .pixels_tint(p.text.alpha(if p.dark { 0.20 } else { 0.18 }))
             .inert().a11y_hidden()
     })
 }
