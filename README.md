@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong>A native macOS workspace for coding with AI agents.</strong><br>
+  <strong>An AI workstation for coding with agents, built for macOS.</strong><br>
   Apple Silicon · 0.7.1 · Workspace Awareness
 </p>
 
@@ -13,24 +13,24 @@
   <a href="cyberdeck/architecture.md">Architecture</a>
 </p>
 
-![Cyberdeck in Graphite dark mode showing a demo conversation about adding the Activity shortcut beside the Rust diff that registers it.](cyberdeck/readme/workspace.png)
+[![Cyberdeck in Graphite dark mode showing a demo conversation about adding the Activity shortcut beside the Rust diff that registers it.](cyberdeck/readme/workspace.png)](cyberdeck/readme/workspace.png)
 
-*Cyberdeck building Cyberdeck. In this demo, one session adds the Activity shortcut while another tunes Graphite’s contrast.*
+*Cyberdeck building Cyberdeck. One demo session adds the Activity shortcut while another tunes Graphite’s contrast.*
 
 ## One shortcut, every project
 
 Press **⌘⇧I** to open [Activity](CYBERDECK.md#live-activity). Approvals and questions come first. Below them, see which agent is editing a file, which one is running tests, and what just finished. Press **Return** to jump into a session or **Escape** to get back to your code.
 
-![Activity open over Home in Graphite dark mode. Tidepool needs approval, TBot is searching code, Moonrise is running tests, and Cyberdeck is editing its theme.](cyberdeck/readme/activity.png)
+[![Activity open over Home in Graphite dark mode. Tidepool needs approval, TBot is searching code, Moonrise is running tests, and Cyberdeck is editing its theme.](cyberdeck/readme/activity.png)](cyberdeck/readme/activity.png)
 
-The sidebar stays focused on your project. **Home** searches across all your sessions, including standalone tasks. Away from the window? Choose which [macOS notifications](CYBERDECK.md#macos-notifications) you want and click an alert to open the conversation.
+The sidebar shows sessions for the current project. Search **Home** to find work across projects and standalone tasks. When you’re in another app, click a [macOS notification](CYBERDECK.md#macos-notifications) to open the conversation.
 
 ## From prompt to commit
 
 - **Start in the right place.** Open a repository to browse files, search code, or use the terminal before sending a prompt. Pick a worktree for a new session (⌘T), or start a **Standalone task** in a fresh folder.
-- **Edit alongside the agent.** Open a file with ⌘P. When an agent reports an edit to [the same file](CYBERDECK.md#working-in-the-same-file), Cyberdeck marks it in the file tree and pauses autosave. You can keep typing while the agent works.
+- **Edit alongside the agent.** Press ⌘P to open a local file and choose **Edit**. When an agent reports an edit to [the same file](CYBERDECK.md#working-in-the-same-file), Cyberdeck marks it in the file tree and pauses autosave. You can keep typing while the agent works.
 - **Check the diff.** Expand tool calls in the conversation or choose **View changes** in a run summary to jump to the first reported file. Compare changes side by side or inline and undo individual unstaged blocks.
-- **Choose what ships.** [Review session edits](CYBERDECK.md#git-in-the-workbench) preselects the changes Cyberdeck can match to this session. Check the blocks, write or generate a message, commit locally, then inspect outgoing commits before pushing.
+- **Commit one session at a time.** [Review session edits](CYBERDECK.md#git-in-the-workbench) preselects the changes Cyberdeck can match to this session. Check the blocks, write or generate a message, commit locally, then inspect outgoing commits before pushing.
 
 ## Build and launch
 
@@ -47,7 +47,7 @@ The script installs Bun inside the checkout, bundles the agent service, and sign
 
 ### Take it for a spin
 
-Choose **Open project → Add project** in the window header and open this checkout. [Connect a provider](CYBERDECK.md#configuration) or configure an OpenAI-compatible endpoint. Pick a model that supports tool calls, then try the other half of the demo.
+Choose **Open project → Add project** in the window header and open this checkout. [Connect a provider](CYBERDECK.md#configuration) or configure an OpenAI-compatible endpoint. Pick a model that supports tool calls and ask it to trace the shortcut from the demo.
 
 > Trace what happens when I press ⌘⇧I. Where does Cyberdeck decide which sessions need my attention? Show me the Rust files and leave them unchanged.
 
