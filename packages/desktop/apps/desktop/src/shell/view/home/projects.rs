@@ -22,7 +22,7 @@ fn add_project(s: &mut App, tx: &mut Tx) {
 /// under the list; as tall as the page leaves under those 56 (`lg:h-[calc(100cqh-56px)]`, the page
 /// `page_h` tall when known), its rows scrolling inside it, so it stays put at any height.
 /// Stacked above the sessions: 10 down (`mt-2.5`), Settings and Help at the foot.
-pub(super) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, wide: bool, page_h: f32) -> El {
+pub(in crate::shell::view) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, rail: bool, page_h: f32) -> El {
     let used = s.used_projects();
     let server = crate::servers::runtime::active(s);
     let failed = s.kernel.slots.get(&crate::projects::HOME_STATE).servers.iter().any(|v| v.key == *server && v.failed());
@@ -36,7 +36,8 @@ pub(super) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, wide: 
     }
     // `pr-3`, rows `gap-1`; a row is as wide as the list leaves it, less the scroll bar's gutter
     // while the rows overflow.
-    let row_w = PROJECTS_W - 12.0 - if wide { session_view::scroller::gutter("home-projects-scroll") } else { 0.0 };
+    let width = if rail { super::super::sidebar::effective_w(s) - 20.0 } else { PROJECTS_W };
+    let row_w = width - 12.0 - session_view::scroller::gutter("home-projects-scroll");
     let mut rows = col().key("home-projects-list").w_full().pr(12.0).gap(4.0);
     if super::servers::grouped(s) {
         rows = rows.child(super::servers::groups(s, p, false, row_w));
@@ -54,18 +55,33 @@ pub(super) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, wide: 
             rows = rows.child(project_row(s, p, server, proj, active, row_w));
         }
     }
-    if !wide {
-        return col().key("home-projects").w_full().mt(10.0).gap(16.0).child(header).child(rows);
-    }
     // `home-projects-viewport`: the rows scroll in what the column leaves them, their edges
     // masked 16 pt while rows hide past them (`index.css:353-376`), with a plain
     // `overflow-y-auto` box's bar (`view.tsx:227`).
     let viewport = col().w_full().shrink().min_h(0.0).scroll_fade(rune::ScrollFade::strength(16.0).linear().full_at(0.01));
     let rows = session_view::scroller::scroller("home-projects-scroll").build::<App>(p, viewport, rows);
-    let c = col().key("home-projects").w(PROJECTS_W).gap(16.0).child(header).child(rows);
-    let c = if page_h > 56.0 { c.h(page_h - 56.0).self_start() } else { c };
-    // `HomeUtilityNav` `mb-8 mt-4`, after the panel's `gap-4`.
-    c.mt(56.0).pt(52.0).sticky_top(56.0).child(utility(p, true).mt(16.0).mb(32.0))
+    let all = nav_row(p, "home-all-projects", &ic::FOLDER, t!("home.projects.all"))
+        .w_full().h(32.0).checked(selected.is_none())
+        .fill(if selected.is_none() { p.layer2 } else { Color::TRANSPARENT })
+        .on_press(|s: &mut App, tx: &mut Tx| {
+            s.clear_home_project(tx);
+            super::picked(s, tx);
+        });
+    let column = col().key("home-projects").gap(8.0)
+        .child(opencode_ui::brand::wordmark(p, 15.0).pl(6.0).mb(12.0))
+        .child(all).child(header.mt(8.0)).child(rows.grow(1.0).min_h(0.0));
+    if rail {
+        return column.w_full().grow(1.0).min_h(0.0).pt(18.0).child(help(p));
+    }
+    let column = column.w(PROJECTS_W).pt(30.0).sticky_top(0.0);
+    let column = if page_h > 0.0 { column.h(page_h).self_start() } else { column };
+    column.child(utility(p, true).mt(12.0).mb(24.0))
+}
+
+fn help(p: &Pal) -> El {
+    nav_row(p, "home-help", &ic::HELP, t!("sidebar.help")).on_press(|_: &mut App, tx: &mut Tx| {
+        crate::open_in::open_external(tx, "https://opencode.ai/desktop-feedback");
+    })
 }
 
 /// `HomeUtilityNav`: Automations, Settings and Help. Under the projects (`lg:flex-col lg:pr-3`, full-width
@@ -78,9 +94,7 @@ pub(super) fn utility(p: &Pal, stacked: bool) -> El {
             s.toggle_settings(tx);
         }
     });
-    let help = nav_row(p, "home-help", &ic::HELP, t!("sidebar.help")).on_press(|_: &mut App, tx: &mut Tx| {
-        crate::open_in::open_external(tx, "https://opencode.ai/desktop-feedback");
-    });
+    let help = help(p);
     if stacked {
         return col()
             .key("home-utility")
@@ -161,7 +175,7 @@ pub(super) fn project_row(s: &App, p: &Pal, server: &ServerKey, proj: &model::Pr
     rune::memo(row_key.as_str(), row_ver, || {
         let (menu_id, ctx_id, menu_dir, ctx_dir, new_dir, dir) = (proj.id.clone(), proj.id.clone(), proj.directory.clone(), proj.directory.clone(), proj.directory.clone(), proj.directory.clone());
         let (menu_server, ctx_server, new_server, click_server) = (server.clone(), server.clone(), server.clone(), server.clone());
-        let surface = if active { p.layer3 } else { p.layer1 };
+        let surface = if active { p.layer2 } else { p.layer1 };
         // `pl-2`, two 20 pt buttons `gap-1`: the fade runs over the first 8.
         let actions_w = 8.0 + 20.0 + 4.0 + 20.0;
         let actions = row()
@@ -188,10 +202,11 @@ pub(super) fn project_row(s: &App, p: &Pal, server: &ServerKey, proj: &model::Pr
             .key("nav")
             .role("button")
             .label(proj.name.clone())
+            .checked(active)
             .grow(1.0)
             .shrink()
             .min_w(0.0)
-            .h(28.0)
+            .h(32.0)
             .px(6.0)
             .gap(8.0)
             .center_y()
@@ -213,7 +228,7 @@ pub(super) fn project_row(s: &App, p: &Pal, server: &ServerKey, proj: &model::Pr
         let mut r = row()
             .key(row_key.clone())
             .w(width)
-            .h(28.0)
+            .h(32.0)
             .center_y()
             .radius(6.0)
             .hover_group()

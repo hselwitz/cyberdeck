@@ -313,6 +313,15 @@ fn toggle(s: &mut App, tree: Tree, tx: &mut Tx) {
     toggle_for_width(s, tree, pane_w, tx);
 }
 
+pub(crate) fn show_file_tree(s: &mut App, pane_w: f32, tx: &mut Tx) {
+    toggle_for_width(s, Tree::Files, pane_w, tx);
+}
+
+pub(crate) fn tree_menu(s: &mut App, at: PointerPress, tx: &mut Tx) {
+    let anchor = if tx.by_keys() { PopupAnchor::Key("files-tree-toggle".to_owned()) } else { at.into() };
+    open_side_menu_at(s, anchor, None, tx);
+}
+
 fn toggle_for_width(s: &mut App, tree: Tree, pane_w: f32, tx: &mut Tx) {
     tx.instant();
     s.workspace_panes.panel_sidebar.toggle_for(tree, pane_w);

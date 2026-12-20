@@ -7,6 +7,7 @@ use opencode_kit::model::{SessionInfo, Transcript};
 use opencode_plugin_runtime::i18n::number as format_number;
 use opencode_plugin_runtime::ui_nodes::ring_icons;
 use opencode_plugin_spec::{NumberFormat, NumberNotation, NumberStyle};
+use opencode_ui::focus::FocusExt;
 use opencode_ui::odometer::odometer_end;
 use rune::{Align, El, Side, TextStyle, Tx, el, icon, row, text};
 
@@ -113,29 +114,8 @@ fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> Context
         }
     };
 
-    // Spend anywhere in the family shows the cost, even on a free model; an unknown model too,
-    // except OpenCode Go at zero spend (`indicator.tsx`).
-    let session_model = info.model.as_deref().filter(|m| !m.id.is_empty());
-    let (provider, model) = match session_model {
-        Some(m) => (Some(m.provider.as_str()), Some(m.id.as_str())),
-        None => (usage_provider_id, usage_model_id),
-    };
     let cost = s.session_cost_untracked(&info.id);
-    let show_cost = if cost > 0.0 {
-        true
-    } else if provider == Some("opencode-go") {
-        false
-    } else if let Some(model_id) = model.filter(|m| !m.is_empty()) {
-        let prov = provider.unwrap_or("");
-        with_colon_key(prov, model_id, |key| {
-            let listed = catalog.models.find_key(key).is_some_and(|m| m.provider() == prov && m.id() == model_id);
-            !listed || catalog.paid.contains(key)
-        })
-    } else {
-        true
-    };
-
-    ContextUsage { reading, cost, show_cost }
+    ContextUsage { reading, cost, show_cost: cost > 0.0 }
 }
 
 pub(super) fn context_button(
@@ -234,8 +214,10 @@ pub(super) fn context_button(
             .hover_motion(INSTANT, INSTANT)
             .label(label.as_ref())
             .help(label.as_ref())
+            .focus_inset(p)
             .on_press(toggle_context_panel)
-            .child(circle);
+            .child(circle)
+            .children(scope.is_empty().then(|| text("Context").font(crate::view::UI_SMALL).color(p.muted)));
 
         let tokens_el = match usage.reading.total() {
             Some(total) => {

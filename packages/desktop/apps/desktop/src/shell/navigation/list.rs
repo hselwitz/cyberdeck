@@ -316,6 +316,8 @@ pub fn view(s: &App, p: &Pal) -> El {
                         let gap = if first_row && header.is_none() { 0.0 } else { ROW_GAP };
                         first_row = false;
                         let h = match r {
+                            super::view_model::Row::Session(sr) if sr.hidden_until_reply || matches!(sr.status,
+                                super::model::Status::Approval | super::model::Status::Question | super::model::Status::Working) => super::row::TWO_LINE_H,
                             super::view_model::Row::Session(_) => super::row::Design::of(shown, under_project, under_server).height(),
                             super::view_model::Row::Draft(_) => 28.0,
                         };

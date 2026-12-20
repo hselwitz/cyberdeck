@@ -718,11 +718,12 @@ pub(crate) fn view_impl(app: &App, pal: &crate::palette::Pal, sid: &str, path: &
     }
     let empty = crate::files::SessionFiles::default();
     let ws = ws_opt.unwrap_or(&empty);
+    let embedded = tab_scoped && crate::files::workbench::owns(app, sid, path);
     let server = app.comment_server_for_session(sid);
     let notes: std::rc::Rc<dyn crate::code_view::notes::LineNotes<App>> =
         crate::line_comments::host::Notes::new(server, sid, crate::line_comments::Surface::Files);
     col().key(format!("file-doc-{sid}-{path}")).w_full().grow(1.0).min_h(0.0).child(
-        crate::files::viewer::code_area(app, pal, sid, ws, path, true, Some(notes)),
+        crate::files::viewer::code_area(app, pal, sid, ws, path, !embedded, Some(notes)),
     )
 }
 

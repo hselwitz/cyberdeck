@@ -5,12 +5,12 @@ use opencode_kit::path;
 
 pub(crate) fn active(s: &App) -> Option<SessionScope<'_>> {
     let dir = s.workspace_directory(s.workspace_id()?)?;
-    if dir.is_empty() || dir == "/" || path::is_scratch(dir) {
+    if dir.is_empty() || dir == "/" {
         return None;
     }
     let session = s.active_session_id().and_then(|id| s.session_untracked(id));
-    if session.is_some_and(|info| info.is_projectless()) {
-        return None;
+    if path::is_scratch(dir) || session.is_some_and(|info| info.is_projectless()) {
+        return Some(SessionScope { dir, id: None });
     }
     let id = project(s, dir).map(|p| p.id.as_str()).or_else(|| session.map(|info| info.project.as_str()));
     Some(SessionScope { dir, id: id.filter(|id| !id.is_empty() && *id != "global") })

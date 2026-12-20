@@ -78,10 +78,9 @@ impl Tier {
         if self == Tier::Narrow { narrow } else { wide }
     }
 
-    /// The sticky search header's height plus the list's top padding, where the group headers
-    /// stick and the New session button sits (`top-[68px] md:top-[108px]`).
+    /// Heading, search and list insets. Day labels stick below this point.
     fn header_top(self) -> f32 {
-        self.pick(68.0, 108.0)
+        self.pick(96.0, 132.0)
     }
 }
 
@@ -179,6 +178,10 @@ pub(super) fn connection(s: &App, p: &Pal) -> El {
     body.children(crate::speech::listening(s).then(home_heading))
 }
 
+pub(super) fn project_rail(s: &App) -> bool {
+    chrome().workspace_header() && s.shows_sidebar() && *s.sidebar_open
+}
+
 /// Home in the panel `panel` big, in a window `window` big (zeros when unknown: a story).
 pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32; 2]) -> El {
     if connection_required(s) { return connection(s, p); }
@@ -189,27 +192,29 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
     // `px-3 lg:px-6`.
     let pad = if tier == Tier::Wide { 24.0 } else { 12.0 };
     // `scoped`: between md and lg the picker moves into the search field.
-    let scope = tier == Tier::Medium;
-    let grid_max = if scope { SCOPED_MAX } else { GRID_MAX };
+    let rail = project_rail(s);
+    let scope = tier == Tier::Medium && !rail;
+    let grid_max = if scope || rail { SCOPED_MAX } else { GRID_MAX };
     let grid_w = panel.min(grid_max) - 2.0 * pad;
-    let column_w = if tier == Tier::Wide && !scope { (grid_w - PROJECTS_W - GRID_GAP).min(SESSIONS_MAX) } else { grid_w };
+    let column_w = if tier == Tier::Wide && !rail { (grid_w - PROJECTS_W - GRID_GAP).min(SESSIONS_MAX) } else { grid_w };
     // Isolate `home-grid` (projects column, search, grouped session rows) from raw `panel_w`
     // above `grid_max`: wide-window sidebar toggles still update `gutter_end` on the outer
     // scroller while reusing the entire `home-grid` subtree untouched.
     let grid_inputs = (
         shared_stamp(s, p),
         tier as u8,
+        rail,
         scope,
         column_w.to_bits(),
-        if tier == Tier::Wide && !scope { panel_h.to_bits() } else { 0 },
+        if tier == Tier::Wide && !rail { panel_h.to_bits() } else { 0 },
         320.0f32.min(window_h * 0.4).to_bits(),
     );
     let grid = rune::region_with("home-grid", grid_inputs, || {
         let selected = s.home_selected();
         let sessions = sessions_column(s, p, selected, tier, scope, column_w, window_h);
         match tier {
-            _ if scope => col().key("home-grid").w_full().max_w(SCOPED_MAX).px(pad).child(sessions),
-            Tier::Wide => row().key("home-grid").w_full().max_w(GRID_MAX).px(pad).gap(GRID_GAP).child(projects::column(s, p, selected, true, panel_h)).child(sessions),
+            _ if scope || rail => col().key("home-grid").w_full().max_w(SCOPED_MAX).px(pad).child(sessions),
+            Tier::Wide => row().key("home-grid").w_full().max_w(GRID_MAX).px(pad).gap(GRID_GAP).child(projects::column(s, p, selected, false, panel_h)).child(sessions),
             Tier::Medium | Tier::Narrow => col().key("home-grid").w_full().max_w(GRID_MAX).px(pad).child(sessions),
         }
     });
@@ -248,7 +253,7 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
     }
     // The scroller takes what the dropdown and the foot leave; the provider tip floats over its foot (#64885).
     page = page.child(col().key("home-body").w_full().grow(1.0).shrink().min_h(0.0).child(scroller).children(tip::tip(s, p)));
-    if tier == Tier::Medium {
+    if tier == Tier::Medium && !rail {
         // `hidden shrink-0 px-3 py-2 md:block lg:hidden`: a row, Settings and Help at its ends.
         page = page.child(projects::utility(p, false).key("home-utility-foot").px(12.0).py(8.0));
     }
@@ -274,19 +279,16 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
     // Each row: `ps-3 pe-3`, the 16 pt avatar and `gap-1.5` before its labels.
     let labels_w = (width - 12.0 - 12.0 - 16.0 - row::ROW_GAP).max(0.0);
 
-    // `sticky top-0 bg-base pb-1 pt-6 md:pb-3 md:pt-12`.
-    let mut header = col().key("home-sessions-header").w_full().pt(tier.pick(24.0, 48.0)).pb(tier.pick(4.0, 12.0)).fill(p.bg_base).sticky_top(0.0);
     let home_main = crate::plugin_host::home_main_slots(s, p);
-    let show_new_btn = !groups.is_empty() && can_create;
-    header = header.child(search::field(s, p, selected, width, window_h, tier == Tier::Narrow, scoped));
-    if show_new_btn && home_main.is_empty() {
-        // `absolute right-0 top-[108px] z-20`: on the first group's line, staying while the list
-        // scrolls, under the search's results (`z-30`), and after the search in Tab order, as in
-        // Desktop's DOM. `right-0` is physical, so it stays on the right right to left as well.
-        // Pinned to the line's end, which mirrors: Desktop's `right-0` stays physical in a right-to-left
-        // interface and lands on the first group's name; this sits at the left, clear of it.
-        header = header.child(new_session_button(p).pin(None, Some(tier.header_top()), Some(0.0), None).paint_order(-1));
-    }
+    let title = selected.map_or_else(|| "All sessions".to_owned(), |proj| project_or_dir(Some(proj), &proj.directory));
+    let heading = row().w_full().h(32.0).gap(12.0).center_y()
+        .child(text(title).role("heading").font(TextStyle::new(tier.pick(17.0, 21.0), 600.0).lh(28.0))
+            .color(p.text).grow(1.0).shrink().min_w(0.0).truncate_fade())
+        .children((!groups.is_empty() && can_create).then(|| new_session_button(p)));
+    let header = col().key("home-sessions-header").w_full().pt(tier.pick(12.0, 24.0))
+        .gap(tier.pick(8.0, 16.0)).pb(tier.pick(4.0, 12.0)).fill(p.bg_base).sticky_top(0.0)
+        .child(heading)
+        .child(search::field(s, p, selected, width, window_h, tier == Tier::Narrow, scoped));
 
     // The groups' `pt-1 md:pt-3 pb-16`; the empty state sits straight in the list.
     let count = groups.len();
@@ -410,13 +412,6 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
     };
     // `HomeSessionsView`'s `<section>` reveals the page's thumb (`thumbHoverTarget`). Only the
     // wide grid caps it (`lg:grid-cols-[280px_minmax(0,720px)]`); below that it takes the grid.
-    // When `home.main` slots are present, anchor `new_session_button` to the top of the session
-    // list instead of hanging it off the sticky search header over the plugin slot content.
-    let list = if show_new_btn && !home_main.is_empty() {
-        col().key("home-list-wrap").w_full().child(list).child(new_session_button(p).pin(None, Some(tier.pick(4.0, 12.0)), Some(0.0), None))
-    } else {
-        list
-    };
     let column = col().key("home-column").grow(1.0).shrink().min_w(0.0);
     let column = if tier == Tier::Wide { column.max_w(SESSIONS_MAX) } else { column };
     column
@@ -429,14 +424,13 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
 fn new_session_row(p: &Pal, key: &'static str, px: f32, icon_color: Color, label_color: Color, label_font: TextStyle) -> El {
     row().key(key).role("button").label_static(t!("command.session.new")).h(28.0).px(px).gap(6.0).center_y().radius(6.0)
         .hover(p.hover).press(p.pressed).preserve_focus_on_press(true).on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx))
-        .child(icon(&ic::EDIT, 16.0).color(icon_color))
+        .focus_inset(p).child(icon(&ic::PLUS, 16.0).color(icon_color))
         .child(text(t!("command.session.new")).font(label_font).color(label_color))
 }
 
-/// The ghost-muted New session button (`h-7 px-2 [font-weight:530]`, the `edit` icon).
 fn new_session_button(p: &Pal) -> El {
-    // A `button-v2`: figures at one width (`button.css:21`).
-    new_session_row(p, "new-session", 8.0, p.icon_muted, p.muted, UI_MED.features("\"tnum\""))
+    new_session_row(p, "new-session", 12.0, p.q.submit_text, p.q.submit_text, UI_MED)
+        .h(32.0).fill(p.q.submit)
 }
 
 /// `HomeSessionsEmpty`: centred 52 below the list's top, 16 apart: the title, the line under it

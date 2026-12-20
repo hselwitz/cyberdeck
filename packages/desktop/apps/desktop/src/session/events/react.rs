@@ -330,6 +330,7 @@ impl App {
                 "session.tool.called" | "session.reasoning.started" | "session.execution.started"
             ))
             && self.note_agent(ty, data, sid);
+        changed |= crate::shell::activity::observe(self, ty, data, sid);
         changed |= crate::subagents::marks::event(self, ty, data, sid, &done.deleted);
         changed |= done.status | self.status_landed(ty, data) | self.note_review_event(ty, data);
         if let Some(m) = crate::files::split::ready_module(self) { (m.watch_on_event)(self, ty, data, sid); }

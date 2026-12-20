@@ -33,6 +33,18 @@ fn session_matches(host: &dyn FilesHost, ws: &SessionFiles, sid: &str) -> bool {
     crate::ops::script_binding_matches(ws, host.live_server().map(|s| s.base.as_str()), host.session_directory(sid))
 }
 
+/// Reuse the viewer's document commands when the workspace supplies the toolbar.
+pub fn workbench_actions<H: FilesHost + PopupHost + 'static>(
+    s: &H, p: &Pal, sid: &str, path: &str, edit: bool, compact: bool,
+) -> El {
+    let ws = s.files().sessions.get(sid).filter(|ws| !edit && session_matches(s, ws, sid));
+    let rendered = ws.is_some_and(|ws| markdown::shows_rendered(ws, path));
+    let previewable = ws.is_some_and(|ws| ws.previewable(path));
+    let source = previewable || ws.and_then(|ws| ws.docs.get(path)).is_some_and(|d| d.content().is_text());
+    toolbar::artifact_actions::<H>(p, sid, path, rendered, previewable, source,
+        s.popup().open_at("files-artifact-menu"), compact)
+}
+
 fn host_session_matches(host: &dyn FilesHost, sid: &str) -> bool {
     host.files_untracked().sessions.get(sid).is_some_and(|w| session_matches(host, w, sid))
 }

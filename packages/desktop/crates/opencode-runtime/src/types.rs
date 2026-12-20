@@ -92,11 +92,12 @@ pub struct NotifyKinds {
     pub questions: bool,
     pub errors: bool,
     pub previews: bool,
+    pub background_sessions: bool,
 }
 
 impl Default for NotifyKinds {
     fn default() -> Self {
-        Self { agent: false, permissions: true, questions: true, errors: false, previews: true }
+        Self { agent: false, permissions: true, questions: true, errors: false, previews: true, background_sessions: false }
     }
 }
 
@@ -126,6 +127,7 @@ impl NotifyKinds {
             "questions": self.questions,
             "errors": self.errors,
             "previews": self.previews,
+            "backgroundSessions": self.background_sessions,
         })
     }
 
@@ -137,6 +139,7 @@ impl NotifyKinds {
             questions: v["questions"].as_bool().unwrap_or(d.questions),
             errors: v["errors"].as_bool().unwrap_or(d.errors),
             previews: v["previews"].as_bool().unwrap_or(d.previews),
+            background_sessions: v["backgroundSessions"].as_bool().unwrap_or(d.background_sessions),
         }
     }
 }

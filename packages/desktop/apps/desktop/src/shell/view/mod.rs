@@ -19,7 +19,7 @@ use crate::pickers::Kind;
 mod chrome;
 mod composer;
 mod draft;
-mod graphite;
+pub(crate) mod graphite;
 pub(crate) mod draft_location;
 mod header;
 mod header_fit;
@@ -508,7 +508,8 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     let sw = opencode_ui::style::settled_software();
     let surface = |frame: El| {
         let frame = frame.grow(1.0).shrink().min_w(0.0).min_h(0.0).ml(sb.panel_inset_x).mt(chrome().top()).mr(sb.panel_inset_x).mb(sb.panel_mb)
-            .fill(p.bg_base).elevate(p.raised);
+            .fill(p.bg_base);
+        let frame = if chrome().workspace_header() { frame.border(1.0, p.border_muted) } else { frame.elevate(p.raised) };
         let frame = if sb.narrow_bleed_x { frame.corners([10.0, 10.0, 0.0, 0.0]) } else { frame.radius(10.0) };
         if sw {
             let frame = frame.motion(Spring::NONE).motion_snaps();

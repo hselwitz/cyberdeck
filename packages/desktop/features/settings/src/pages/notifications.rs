@@ -132,6 +132,19 @@ pub(crate) const NOTIFY_PREFERENCES: &[PreferenceRow] = &[
         |s, on| set_notify(s, NotifyKind::Error, on),
         "desktop notifications errors",
     ),
+    #[cfg(target_os = "macos")]
+    notify_row(
+        "settings-notifications-background",
+        "notify-background",
+        key!("rune.settings.notifications.background.title"),
+        key!("rune.settings.notifications.background.description"),
+        |s| s.notify.background_sessions,
+        |s, on| {
+            change_settings(s, |x| x.notify.background_sessions = on);
+            if on { s.request_notification_permission(); }
+        },
+        "desktop notifications background sessions projects activity",
+    ),
     PreferenceRow::switch(
         PreferencePage::Notifications,
         PreferenceKey::new("settings-notifications-previews", "notify-previews"),

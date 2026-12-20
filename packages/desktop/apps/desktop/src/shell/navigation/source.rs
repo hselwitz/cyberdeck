@@ -277,7 +277,7 @@ fn collect_server<'a>(
         }
     }
     for (iid, inbox) in snap.inboxes {
-        if !inbox.items.is_empty() || inbox.compaction.is_some() {
+        if crate::stop::resuming(inbox) {
             busy_ids.insert(iid.as_str());
             busy_ids.insert(index.root_of(iid));
         }
@@ -352,7 +352,7 @@ fn collect_server<'a>(
             continue;
         }
         let (has_perm, has_form) = requests_by_id.get(info.id.as_str()).copied().unwrap_or((false, false));
-        let st = if has_perm {
+        let st = if has_perm || family_attention_ids.contains(info.id.as_str()) && !has_form {
             Status::Approval
         } else if has_form {
             Status::Question

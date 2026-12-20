@@ -1,5 +1,5 @@
 mod commit;
-use super::super::{LABEL, META, changes, chip, open};
+use super::super::{LABEL, META, changes, chip, primary};
 use super::{
     Action, App, El, Entry, Page, Pal, Phase, Status, TextEdit, Tx,
     driver::{Branch, Kind},
@@ -11,9 +11,37 @@ use rune::{col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons;
 use session_view::scroller::scroller;
 
-fn command(p: &Pal, key: &str, title: &str, active: bool, action: Action) -> El {
-    chip(p, key, title, active)
-        .on_press(move |s: &mut App, tx: &mut Tx| start(s, action.clone(), tx))
+fn command(p: &Pal, key: &str, title: &str, prominent: bool, action: Action) -> El {
+    let button = if prominent {
+        primary(p, key, title)
+    } else {
+        chip(p, key, title, false)
+    };
+    button.on_press(move |s: &mut App, tx: &mut Tx| start(s, action.clone(), tx))
+}
+
+fn tab(p: &Pal, key: &str, title: &str, selected: bool) -> El {
+    row()
+        .key(key)
+        .role("tab")
+        .checked(selected)
+        .label(title)
+        .focus_inset(p)
+        .h(34.0)
+        .px(9.0)
+        .center_y()
+        .hover(p.hover)
+        .press(p.pressed)
+        .child(
+            text(title.to_owned())
+                .font(LABEL)
+                .color(if selected { p.text } else { p.muted }),
+        )
+        .children(selected.then(|| {
+            crate::view::graphite::return_bar(p)
+                .pin(Some(9.0), None, None, Some(-5.0))
+                .inert()
+        }))
 }
 
 fn band(p: &Pal) -> El {
@@ -94,35 +122,22 @@ fn branch(p: &Pal, status: &Status) -> El {
         .child(text(tracking).font(META).color(p.muted).truncate_fade())
 }
 
-pub(in super::super) fn compact(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>) -> Option<El> {
-    let repo = state(s);
-    if repo.dir != ctx.directory
-        || repo.session != ctx.session_id
-        || ctx.pane != crate::panels::SessionPane::Side
-    {
-        return None;
-    }
-    let status = repo.status.as_ref()?;
-    Some(
-        band(p)
-            .child(branch(p, status).on_press(|s: &mut App, tx: &mut Tx| {
-                open(s, None, tx);
-                start(s, Action::Branches, tx)
-            }))
-            .child(
-                chip(
-                    p,
-                    "deck-git-open",
-                    &format!("Changes  {}", status.changed),
-                    false,
-                )
-                .on_press(|s: &mut App, tx: &mut Tx| open(s, None, tx)),
-            ),
-    )
-}
-
 pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
     let repo = state(s);
+    if repo.dir == dir
+        && repo.session == ctx.session_id
+        && let Phase::Running(_, label) = repo.phase
+    {
+        return col().grow(1.0).w_full().center().child(
+            row()
+                .role("status")
+                .label(label)
+                .center_y()
+                .gap(8.0)
+                .child(crate::view::graphite::return_bar(p))
+                .child(text(label).font(LABEL).color(p.muted)),
+        );
+    }
     let Some(status) = repo
         .status
         .as_ref()
@@ -159,16 +174,10 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
         .min_h(0.0)
         .child(head)
         .child(rule(p));
-    let busy = matches!(repo.phase,Phase::Running(_,label) if !label.is_empty());
-    if let Phase::Running(_, label) = repo.phase
-        && busy
-    {
-        return panel.child(note(p, label));
-    }
     let review = matches!(repo.page, Page::Review);
     let mut tabs = band(p)
         .child(
-            chip(
+            tab(
                 p,
                 "deck-git-review",
                 &format!("Changes  {}", status.changed),
@@ -176,35 +185,40 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
             )
             .on_press(|s: &mut App, tx: &mut Tx| {
                 super::review(s);
-                super::refresh(s);
-                start(s, Action::Status, tx);
+                super::refresh_changes(s, tx);
             }),
         )
-        .child(command(
-            p,
-            "deck-history",
-            "History",
-            matches!(repo.page, Page::History { .. }),
-            Action::History(0),
-        ))
+        .child(
+            tab(
+                p,
+                "deck-history",
+                "History",
+                matches!(repo.page, Page::History { .. } | Page::Detail { .. }),
+            )
+            .on_press(|s: &mut App, tx: &mut Tx| start(s, Action::History(0), tx)),
+        )
         .child(spacer());
     tabs = if matches!(repo.page, Page::Compose { .. }) {
         tabs.child(
             command(p, "deck-reselect", "Refresh", false, Action::Compose)
-                .help("Rebuild selection from session edits"),
+                .help("Reload from disk and reset the selection to matching session edits"),
         )
-    } else {
+    } else if status.changed > 0 {
         tabs.child(
             command(p, "deck-compose", "Commit…", true, Action::Compose)
                 .help("Choose changes for a local commit"),
         )
+    } else {
+        tabs
     };
-    panel = panel.child(tabs);
-    if let Some(notice) = &repo.notice {
-        let (label, ink) = match notice {
-            Ok(msg) => (msg.clone(), p.success),
-            Err(e) => (e.to_string(), p.warning),
-        };
+    panel = panel.child(tabs).child(rule(p));
+    if matches!(repo.page, Page::Compose { stale: true, .. }) {
+        panel = panel.child(note(
+            p,
+            "Files may have changed. Refresh to rebuild your selection or keep the blocks shown.",
+        ));
+    }
+    if let Some(label) = &repo.error {
         panel = panel.child(
             row()
                 .w_full()
@@ -213,15 +227,15 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                 .child(
                     text(label.clone())
                         .font(LABEL)
-                        .color(ink)
+                        .color(p.warning)
                         .grow(1.0)
                         .min_w(0.0)
-                        .truncate_fade()
-                        .help(label),
+                        .wrap()
+                        .py(6.0),
                 )
                 .child(chip(p, "deck-git-dismiss", "Dismiss", false).on_press(
                     |s: &mut App, tx: &mut Tx| {
-                        edit(s).notice = None;
+                        edit(s).error = None;
                         tx.instant()
                     },
                 )),
@@ -322,7 +336,12 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                     ),
             )
             .child(list(p, "deck-detail", patch(p, body))),
-        Page::Compose { scope, files } => commit::compose(s, p, *scope, files),
+        Page::Compose {
+            scope,
+            files,
+            stage,
+            ..
+        } => commit::compose(s, p, *scope, files, *stage),
     };
     panel.child(body)
 }
@@ -506,13 +525,18 @@ fn patch(p: &Pal, body: &str) -> El {
         .py(3.0)
         .children(lines.by_ref().take(400).map(|line| {
             let ink = if line.starts_with('+') {
-                p.success
+                p.diff_add
             } else if line.starts_with('-') {
-                p.danger
+                p.diff_del
             } else if line.starts_with("@@") || line.starts_with("diff --git") {
                 p.accent
             } else {
                 p.muted
+            };
+            let tint = if line.starts_with(['+', '-']) {
+                ink.alpha(0.085)
+            } else {
+                rune::Color::TRANSPARENT
             };
             text(if line.is_empty() {
                 " ".to_string()
@@ -521,6 +545,7 @@ fn patch(p: &Pal, body: &str) -> El {
             })
             .font(META)
             .color(ink)
+            .fill(tint)
             .w_full()
             .px(9.0)
             .wrap()

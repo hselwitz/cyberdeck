@@ -279,6 +279,10 @@ panel.wide = function (env, view, props) {
     const launcher = path === null;
     const bar = env.Layout.PanelSidebar();
     const opened = bar.opened || launcher;
+    // The local workbench owns the path, file actions and collapsed tree button.
+    if (props.workbench && path && !opened) {
+        return ui.codeView({ doc: env.Workspace.OpenDocument(path), grow: 1 });
+    }
     const atEnd = bar.side === "end";
     const main = [];
     // `session-review-v2-toolbar` while the sidebar is shut: the name and Open in, 54 in past the

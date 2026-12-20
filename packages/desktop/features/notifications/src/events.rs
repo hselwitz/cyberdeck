@@ -121,12 +121,15 @@ pub fn notify_event(host: &mut dyn NotificationsHost, ty: &str, data: &Value, si
         return false;
     }
     let decided = decide(host, ty, data, sid, running_child);
-    if !claim(decided.is_some()) {
-        return false;
-    }
     let Some((kind, title, session, body)) = decided else {
         return false;
     };
+    // A background window must not claim an event that only the focused window can present.
+    let focused = host.is_window_focused();
+    let allow_focused = focused && host.notify_while_focused(&session);
+    if !claim(!focused || allow_focused) {
+        return false;
+    }
     // The click opens the session on its own server (`openNotificationSession`).
     let server = host.active_server_key().as_str().to_owned();
     if matches!(ty, "permission.asked" | "form.created") {
@@ -147,9 +150,8 @@ pub fn notify_event(host: &mut dyn NotificationsHost, ty: &str, data: &Value, si
         None => (crate::note_os_id("run", &server, &session), body, None),
     };
     let window = host.window_id().to_owned();
-    let focused = host.is_window_focused();
     let note = Note { id, kind, title, body, session, ask, window };
-    host.notifier_mut().post(note, &server, focused);
+    host.notifier_mut().post(note, &server, focused, allow_focused);
     true
 }
 
@@ -157,7 +159,7 @@ pub fn notify_event(host: &mut dyn NotificationsHost, ty: &str, data: &Value, si
 /// resync, honoring preferences, silence, root-session checks, and unfocused gating.
 pub fn notify_resync_session(host: &mut dyn NotificationsHost, sid: &str, failed: bool) -> bool {
     crate::ensure_sink(host);
-    if !host.notifier().shows() || host.is_window_focused() {
+    if !host.notifier().shows() || (host.is_window_focused() && !host.notify_while_focused(sid)) {
         return false;
     }
     if host.is_session_silenced(sid) || !host.is_root_session(sid) {
@@ -196,7 +198,8 @@ pub fn notify_resync_session(host: &mut dyn NotificationsHost, sid: &str, failed
         ask: None,
         window,
     };
-    host.notifier_mut().post(note, &server, false);
+    let allow_focused = host.notify_while_focused(&note.session);
+    host.notifier_mut().post(note, &server, false, allow_focused);
     true
 }
 
@@ -204,7 +207,7 @@ pub fn notify_resync_session(host: &mut dyn NotificationsHost, sid: &str, failed
 /// arrived during a gap resync, claiming it in [`COORDINATOR`] so duplicate toasts never fire.
 pub fn notify_resync_request(host: &mut dyn NotificationsHost, pending: &opencode_kit::model::Pending) -> bool {
     crate::ensure_sink(host);
-    if !host.notifier().shows() || host.is_window_focused() {
+    if !host.notifier().shows() || (host.is_window_focused() && !host.notify_while_focused(pending.session())) {
         return false;
     }
     let req_id = pending.id();
@@ -256,6 +259,7 @@ pub fn notify_resync_request(host: &mut dyn NotificationsHost, pending: &opencod
         ask: Some(ask),
         window,
     };
-    host.notifier_mut().post(note, &server, false);
+    let allow_focused = host.notify_while_focused(&note.session);
+    host.notifier_mut().post(note, &server, false, allow_focused);
     true
 }

@@ -116,7 +116,11 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         h.finish()
     };
     rune::memo(hdr_key.as_str(), hdr_ver, || {
-        let title = section_title(heading);
+        let title = match sec.id.as_str() {
+            "attention" => "Needs you".to_owned(),
+            "live" => "Working".to_owned(),
+            _ => section_title(heading),
+        };
         let sec_id = sec.id.clone();
         // Match `packages/app/src/shell/navigation/list.tsx` (`SectionView` `leading`): project
         // avatar or server icon, followed by title and chevron.
@@ -134,7 +138,7 @@ pub(super) fn render_section_header(s: &App, p: &Pal, sec: &Section, options: bo
         let label = title;
         let has_leading = leading.is_some();
         let running_group = tray || matches!(heading, SectionHeading::Status(StatusBucket::Running));
-        let title_el = section_head::label(label.clone(), p.muted, has_leading);
+        let title_el = section_head::label(label.clone(), if sec.id == "attention" { p.warning } else { p.muted }, has_leading);
         // No chevron: a collapsed section shows how many sessions it holds in a badge after its
         // name, and its status in the end slot, as Manual's headers do (`sections::header`).
         // Collapsed, Group by Status's Running keeps its name with only a spinner on the right.

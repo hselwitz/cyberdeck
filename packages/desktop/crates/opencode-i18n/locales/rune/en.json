@@ -577,6 +577,8 @@
   "rune.settings.newSession.worktree.new": "New worktree",
   "rune.settings.newSession.worktree.newDescription": "Each new session gets its own new worktree",
   "rune.settings.newSession.worktree.title": "Worktree",
+  "rune.settings.notifications.background.description": "Also show the selected alerts while you work in another session or project in Cyberdeck.",
+  "rune.settings.notifications.background.title": "Background sessions",
   "rune.settings.notifications.previews.description": "Show reply, error, and request details in desktop notification banners.",
   "rune.settings.notifications.previews.title": "Message previews",
   "rune.settings.project.menu": "Project",

@@ -4,7 +4,7 @@ use opencode_feature_files::FilesHost;
 use opencode_kernel::Slot;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::panel_chrome;
-use rune::{El, TextEdit, TextStyle, Tx, Waker, col, el, icon, row, text};
+use rune::{El, TextEdit, TextStyle, Tx, Waker, col, icon, row, text};
 use std::collections::BTreeSet;
 use std::sync::mpsc::{self, Receiver};
 
@@ -36,7 +36,9 @@ pub(crate) struct Explorer {
 struct Hit {
     path: String,
     line: u32,
-    snippet: String,
+    before: String,
+    matched: String,
+    after: String,
 }
 
 #[derive(Default)]
@@ -149,8 +151,21 @@ pub(super) fn select(s: &mut App, next: Mode) {
     }
 }
 
+pub(crate) fn can_search(s: &App) -> bool {
+    super::workbench::local(s).is_some()
+}
+
+pub(crate) fn open_search(s: &mut App, tx: &mut Tx) {
+    if !*s.sidebar_open {
+        s.toggle_sidebar(tx);
+    }
+    select(s, Mode::Search);
+    tx.focus_when_shown("deck-query", false);
+    tx.instant();
+}
+
 pub(crate) fn tabs(s: &App, p: &Pal) -> Option<El> {
-    let sid = s.workspace_id()?;
+    s.workspace_id()?;
     if s.settings_open() || s.narrow() {
         return None;
     }
@@ -158,23 +173,22 @@ pub(crate) fn tabs(s: &App, p: &Pal) -> Option<El> {
     let compact = crate::view::sidebar::effective_w(s) < 206.0;
     let button = |key: &'static str, title: &'static str, next: Mode, glyph: &'static rune::Icon| {
         let chosen = active == next;
-        let ink = if chosen { p.accent } else { p.muted };
-        row().key(key).role("button").label(title).help(title)
+        let ink = if chosen { p.text } else { p.muted };
+        row().key(key).role("tab").checked(chosen).label(title).help(title)
             .h(32.0).grow(1.0).min_w(0.0).center().px(2.0)
             .focus_inset(p).hover(p.hover).press(p.pressed)
             .child(if compact {
                 icon(glyph, 16.0).color(ink)
             } else {
-                text(title).font(TextStyle::new(11.5,520.0).lh(16.0)).color(ink).truncate_fade()
+                text(title).font(TextStyle::new(12.0, if chosen { 600.0 } else { 480.0 }).lh(16.0)).color(ink).truncate_fade()
             })
-            .child(el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                .h(if chosen { 2.0 } else { 1.0 })
-                .fill(if chosen { p.accent } else { p.border_muted }).inert())
+            .children(chosen.then(|| row().pin(Some(0.0), None, Some(0.0), Some(-6.0))
+                .h(16.0).justify_center().inert().child(crate::view::graphite::return_bar(p))))
             .on_press(move |s: &mut App, tx: &mut Tx| {
-                select(s, next);
                 if next == Mode::Search {
-                    tx.focus("deck-query", false);
+                    return open_search(s, tx);
                 }
+                select(s, next);
                 tx.instant();
             })
     };
@@ -182,11 +196,12 @@ pub(crate) fn tabs(s: &App, p: &Pal) -> Option<El> {
         row()
             .key("deck-nav")
             .w_full()
+            .border_sides([0.0, 0.0, 1.0, 0.0], p.border_muted)
             .mb(8.0)
             .child(button("deck-sessions", "Sessions", Mode::Sessions, &crate::view::sidebar::pinned_area::SESSIONS_STACK))
             .child(button("deck-files", "Files", Mode::Files, &rune_theme_opencode::icons::FOLDER))
             .children(
-                (cfg!(target_os = "macos") && (s.draft_workspace().is_some() || s.session_server_is_local(Some(sid))))
+                can_search(s)
                     .then(|| button("deck-search-code", "Search", Mode::Search, &rune_theme_opencode::icons::MAGNIFYING_GLASS)),
             ),
     )
@@ -262,24 +277,26 @@ fn search_view(s: &App, p: &Pal) -> El {
                 let path = hit.path.clone();
                 let line = hit.line;
                 let title = format!("{path}:{line}");
+                let (parent, name) = path.rsplit_once('/').unwrap_or(("", &path));
                 col()
                     .key(format!("deck-hit-{idx}"))
                     .role("button")
-                    .label(title.clone())
-                    .h(49.0)
+                    .label(title.clone()).help(title)
+                    .h(if parent.is_empty() { 46.0 } else { 62.0 })
                     .w_full()
                     .px(6.0)
                     .pt(6.0)
                     .radius(4.0)
                     .hover(p.hover)
                     .focus_inset(p)
-                    .child(text(title).font(META).color(p.accent).truncate_fade())
-                    .child(
-                        text(hit.snippet.clone())
-                            .font(LABEL)
-                            .color(p.text)
-                            .truncate_fade(),
-                    )
+                    .child(row().w_full().center_y().gap(6.0)
+                        .child(text(name.to_owned()).font(LABEL).color(p.text).grow(1.0).min_w(0.0).truncate_head())
+                        .child(text(format!("L{line}")).font(META).color(p.muted)))
+                    .children((!parent.is_empty()).then(|| text(parent.to_owned()).font(META).color(p.faint).w_full().truncate_head()))
+                    .child(row().w_full().center_y()
+                        .child(text(hit.before.clone()).font(META).color(p.muted).max_w(68.0).truncate_head())
+                        .child(text(hit.matched.clone()).font(META).color(p.accent).fill(p.search_bg).max_w(78.0).truncate_fade())
+                        .child(text(hit.after.clone()).font(META).color(p.muted).grow(1.0).min_w(0.0).truncate_fade()))
                     .on_press(move |s: &mut App, tx: &mut Tx| {
                         s.open_workspace_file(&path, false, Some(line), tx)
                     })
@@ -298,17 +315,7 @@ fn search_view(s: &App, p: &Pal) -> El {
 const LIMIT: usize = 100;
 
 fn search(s: &mut App, tx: &mut Tx) {
-    let Some(sid) = s.workspace_id() else {
-        return;
-    };
-    if !(s.draft_workspace().is_some() || s.session_server_is_local(Some(sid))) {
-        return;
-    }
-    let Some(dir) = s
-        .session_directory(sid)
-        .filter(|dir| std::path::Path::new(dir).is_absolute())
-        .map(str::to_owned)
-    else {
+    let Some(dir) = super::workbench::local(s).map(str::to_owned) else {
         return;
     };
     let state = s.kernel.slots.get_mut(&EXPLORER);
@@ -348,6 +355,7 @@ fn find(dir: &str, query: &str) -> std::io::Result<Vec<Hit>> {
             "--no-textconv",
             "--no-color",
             "-n",
+            "--column",
             "-z",
             "-I",
             "-i",
@@ -382,6 +390,9 @@ fn find(dir: &str, query: &str) -> std::io::Result<Vec<Hit>> {
         let Some((number, tail)) = split(tail, 0) else {
             break;
         };
+        let Some((column, tail)) = split(tail, 0) else {
+            break;
+        };
         let Some((line, tail)) = split(tail, b'\n') else {
             break;
         };
@@ -395,14 +406,19 @@ fn find(dir: &str, query: &str) -> std::io::Result<Vec<Hit>> {
         else {
             continue;
         };
+        // Git reports a one-based byte column, including matches deep in a long line.
+        let Some(offset) = std::str::from_utf8(column).ok().and_then(|n| n.parse::<usize>().ok())
+            .and_then(|col| col.checked_sub(1)) else { continue };
+        let Some((left, right)) = line.split_at_checked(offset) else { continue };
+        let right = String::from_utf8_lossy(right);
+        let end = right.ceil_char_boundary(query.len().min(right.len()));
+        let left = String::from_utf8_lossy(&left[left.len().saturating_sub(48)..]);
         hits.push(Hit {
             path: path.trim_start_matches("./").to_owned(),
             line: line_no,
-            snippet: String::from_utf8_lossy(line)
-                .trim()
-                .chars()
-                .take(220)
-                .collect(),
+            before: left[left.char_indices().rev().nth(8).map_or(0, |(i, _)| i)..].trim_start().to_owned(),
+            matched: right[..end].chars().take(80).collect(),
+            after: right[end..].chars().take(80).collect(),
         });
     }
     if hits.len() <= LIMIT && bytes.len() as u64 == MAX_BYTES {

@@ -30,6 +30,10 @@ pub trait NotificationsHost: opencode_kernel::AppEnv {
     fn notification_prefs(&self) -> Kinds {
         Kinds::default()
     }
+    /// Opted-in background alerts may be delivered while another session has focus.
+    fn notify_while_focused(&self, _session_id: &str) -> bool {
+        false
+    }
     /// Live server connection, when on a live source.
     fn live_server(&self) -> Option<&Server> {
         None

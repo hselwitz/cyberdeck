@@ -239,10 +239,16 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], ctx: Ver
     let row_key = format!("pin-{rkey}");
     let panel_controls =
         d.active && !s.narrow() && s.nav_surface() == crate::tabs::actions::NavSurface::Tabs;
+    let activity = if r.server == *s.checkout.active_untracked() {
+        crate::shell::activity::current(s, &r.session_id)
+    } else { crate::shell::activity::Activity::Idle };
+    let elapsed = activity.elapsed(s);
     let build_row = |editing: Option<El>| {
+        let live = activity.live() && editing.is_none();
         let show_draft = has_draft && editing.is_none();
         let avatar = crate::icons::tab_badge(s, p, d.project, &d.title, d.shortcut, ctx.show_hints);
         let mark = match d.status {
+            _ if live || !d.muted && activity != crate::shell::activity::Activity::Idle => activity.dot(p),
             Some(TabItemStatus::Busy) => Some(session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0)),
             _ if d.muted => Some(super::pins::muted_mark(p)),
             Some(TabItemStatus::Attention) => Some(status_dot(p, Dot::Attention, DOT)),
@@ -264,7 +270,7 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], ctx: Ver
             .focus_selected(d.active)
             .controls(if panel_controls { "panel-body" } else { "" })
             .w_full()
-            .h(28.0)
+            .h(if live { 47.0 } else { 28.0 })
             .pl(8.0)
             .pr(4.0)
             .gap(8.0)
@@ -290,7 +296,11 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], ctx: Ver
             })
             .children((!ctx.scoped || (ctx.show_hints && d.shortcut.is_some()))
                 .then(|| el().size(16.0, 16.0).center().child(avatar)))
-            .child(title_el);
+            .child(if live {
+                col().grow(1.0).shrink().min_w(0.0).gap(3.0)
+                    .child(row().h(16.0).center_y().child(title_el))
+                    .child(crate::shell::activity::line(p, activity, elapsed.as_deref()))
+            } else { title_el });
         if d.muted || show_draft {
             item = item.description(super::pins::row_description(d.status, d.muted, show_draft));
         }
@@ -325,7 +335,7 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], ctx: Ver
             d.shortcut,
             ctx.show_hints,
         ),
-        (d.title.as_str(), project_key),
+        (d.title.as_str(), project_key, activity, &elapsed),
     )
         .hash(&mut h);
     rune::memo(row_key.as_str(), h.finish(), || build_row(None))

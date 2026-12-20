@@ -290,14 +290,12 @@ function arrow(env, view, key, icon, help, go, themeKey) {
     return ui.row(props, [ui.icon(icon, { size: 16, color: go ? "icon-base" : disabledArrowColor(env, themeKey) })]);
 }
 
-// Desktop's empty Review (`SessionReviewEmptyChangesV2`): the review icon, "No file changes yet"
-// and "Project changes will appear here", 160 above the foot.
-function emptyChanges(env) {
+function emptyChanges(env, clean) {
     return ui.col(
-        { key: "review-empty", w: "full", grow: 1, align: "center", justify: "center", gap: 8, pad: 24, pb: 160 },
+        { key: "review-empty", w: "full", grow: 1, align: "center", justify: "center", gap: 8, pad: 24 },
         [
             ui.icon("review", { size: 20, color: "icon-weak", mb: 8 }),
-            ui.text(env.I18n.T("ui.sessionReviewV2.empty.changes.title"), {
+            ui.text(clean ? "Working tree clean" : env.I18n.T("ui.sessionReviewV2.empty.changes.title"), {
                 size: 13,
                 weight: "medium",
                 lineHeight: 16,
@@ -306,7 +304,7 @@ function emptyChanges(env) {
                 wrap: true,
                 textAlign: "center",
             }),
-            ui.text(env.I18n.T("ui.sessionReviewV2.empty.changes.description"), {
+            ui.text(clean ? "No uncommitted changes in this checkout." : env.I18n.T("ui.sessionReviewV2.empty.changes.description"), {
                 size: 13,
                 weight: "regular",
                 lineHeight: 20,
@@ -734,6 +732,16 @@ panel.wide = function (env, view, props) {
     const mainWidth = props.width > 0 ? Math.max(0, props.width - sidebarW) : 0;
     const main = [];
     const hasRows = doc.Totals().files > 0;
+    // Totals describe the source before filtering. Keep the filter when a search finds no files.
+    if (status === "ready" && !hasRows) {
+        return ui.col({ w: "full", h: "full" }, [
+            ui.row({ w: "full", h: 40, px: 12, align: "center", justify: "between" }, [
+                panel.title(env, view, sid, "review-mode-btn"),
+                ui.openInButton({ key: "review-open-in", path: "" }),
+            ]),
+            emptyChanges(env, doc.Source() === "git"),
+        ]);
+    }
     if (hasRows || !bar.opened) {
         main.push(toolbar(env, view, sid, doc, order, active, bar.opened, cur.treeVersion, bar.side, mainWidth));
     }

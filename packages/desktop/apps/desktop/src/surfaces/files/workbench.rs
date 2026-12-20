@@ -6,6 +6,7 @@ mod panel;
 mod repo;
 pub(crate) use changes::decorate;
 pub(crate) use panel::render;
+pub(crate) use repo::{open_branches, session_edits};
 
 use crate::{App, palette::Pal};
 use opencode_kernel::Slot;
@@ -55,8 +56,50 @@ enum View {
 struct Edit {
     input: TextEdit,
     expected: String,
+    last_session: Option<String>,
     crlf: bool,
-    paused: bool,
+    save: Save,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Save {
+    Ready,
+    Held,
+    Conflict,
+}
+
+impl Edit {
+    fn paused(&self) -> bool {
+        self.save != Save::Ready
+    }
+}
+
+pub(super) fn editing_label(s: &App, owner: &str) -> String {
+    let title = s.session_untracked(owner).map(|i| crate::tabs::tab_title(&i.title)).unwrap_or_else(|| "Agent".into());
+    if s.marks(owner).attention { format!("Edit pending · {title}") } else { format!("Agent editing · {title}") }
+}
+
+/// A different session in the same checkout may have written this document.
+/// Keep the editor buffer intact even when its tab is currently hidden.
+pub(crate) fn agent_changed(s: &mut App, dir: &str, paths: &[Box<str>]) {
+    let state = s.kernel.slots.get_mut(&WORK);
+    for (file, d) in &mut state.documents {
+        if file.dir != dir || !paths.iter().any(|path| path.as_ref() == file.path) {
+            continue;
+        }
+        let Some(edit) = &mut d.edit else { continue };
+        if file.read().as_ref().ok() != Some(&edit.expected) {
+            edit.save = Save::Conflict;
+            d.error = Some("An agent changed the file on disk. Copy your text before reloading or quitting.".into());
+        }
+    }
+    if local(s) == Some(dir) {
+        repo::mark_stale(s);
+        if let Some((sid, Some(path))) = s.active_file_tab()
+            && paths.iter().any(|p| p.as_ref() == path) {
+            super::split::read_file(s, &sid, &path, true);
+        }
+    }
 }
 
 pub(crate) fn setup(s: &mut App) {
@@ -65,6 +108,10 @@ pub(crate) fn setup(s: &mut App) {
             .and_then(|v| serde_json::from_value(v).ok())
             .unwrap_or_default();
     }
+}
+
+pub(crate) fn owns(s: &App, sid: &str, path: &str) -> bool {
+    !s.narrow() && s.workspace_id() == Some(sid) && local(s).is_some() && !super::data::is_outside(path)
 }
 
 pub(crate) fn local(s: &App) -> Option<&str> {
@@ -82,6 +129,16 @@ pub(crate) fn local(s: &App) -> Option<&str> {
     }
     s.workspace_directory(s.workspace_id()?)
         .filter(|d| d.starts_with('/') && *d != "/" && *d != s.home.as_str())
+}
+
+pub(crate) fn session_checkout(s: &App, info: &opencode_kit::model::SessionInfo) -> bool {
+    let Some(dir) = local(s).filter(|dir| !opencode_kit::path::is_scratch(dir)) else {
+        return false;
+    };
+    let server = crate::servers::runtime::active(s);
+    s.project_for_session(info).is_some_and(|project| opencode_kit::model::project_git(&project.id))
+        || s.sidebar_inbox.branches.get(server, dir).is_some()
+        || s.sidebar_inbox.branches.is_detached(server, dir)
 }
 
 pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
@@ -105,7 +162,12 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
                 },
             ))
         });
-        if s.kernel.slots.untracked(&WORK).automatic.contains(dir)
+        let work = s.kernel.slots.untracked(&WORK);
+        let recovering = visible.as_ref()
+            .and_then(|(_, file)| work.documents.get(file))
+            .and_then(|d| d.edit.as_ref())
+            .is_some_and(Edit::paused);
+        if !recovering && !repo::choosing(s) && work.automatic.contains(dir)
             && !s.narrow()
             && !s.settings_open()
         {
@@ -120,10 +182,10 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
                 match &d.mode {
                     View::Edit => {
                         if let Some(edit) = &mut d.edit
-                            && !edit.paused
+                            && !edit.paused()
                             && file.read().as_ref().ok() != Some(&edit.expected)
                         {
-                            edit.paused = true;
+                            edit.save = Save::Conflict;
                             d.error = Some(
                                 "File changed during the run. Reload to see the latest version."
                                     .into(),
@@ -174,16 +236,24 @@ fn chip(p: &Pal, key: &str, label: &str, active: bool) -> El {
         .hover(p.hover)
         .press(p.pressed)
         .fill(if active {
-            p.pressed
+            p.layer2
         } else {
             rune::Color::TRANSPARENT
         })
         .child(
             text(label.to_owned())
                 .font(LABEL)
-                .color(if active { p.accent } else { p.muted })
+                .color(if active { p.text } else { p.muted })
                 .truncate_fade(),
         )
+}
+
+fn primary(p: &Pal, key: &str, label: &str) -> El {
+    row().key(key).role("button").label(label).h(28.0).px(11.0).center()
+        .radius(6.0).focus_inset(p).fill(p.q.submit)
+        .hover(session_view::palette::over(p.q.submit, p.q.submit_text, 0.08))
+        .press(session_view::palette::over(p.q.submit, p.q.submit_text, 0.16))
+        .child(text(label.to_owned()).font(LABEL).color(p.q.submit_text).truncate_fade())
 }
 
 pub(crate) fn closed(s: &mut App, session: &str, tab: &str) {
@@ -200,7 +270,7 @@ pub(crate) fn closed(s: &mut App, session: &str, tab: &str) {
     let docs = &mut s.kernel.slots.get_mut(&WORK).documents;
     if docs
         .get(&file)
-        .is_some_and(|d| !d.edit.as_ref().is_some_and(|e| e.paused))
+        .is_some_and(|d| !d.edit.as_ref().is_some_and(|e| e.paused()))
     {
         docs.remove(&file);
     }
@@ -244,9 +314,15 @@ fn edited(s: &mut App, file: &File, tx: &mut Tx) {
         return;
     }
     let session = s.active_session_id().map(str::to_owned);
+    let overlap = crate::shell::activity::editing(s, &file.dir, &file.path).is_some();
     let d = doc(s, file);
     let Some(edit) = &mut d.edit else { return };
-    if edit.paused {
+    if overlap && edit.save == Save::Ready {
+        edit.save = Save::Held;
+        d.error = Some("Unsaved edits are held in this window. Copy your text before quitting.".into());
+        tx.instant();
+    }
+    if edit.paused() {
         return;
     }
     let next = if edit.crlf {
@@ -259,14 +335,17 @@ fn edited(s: &mut App, file: &File, tx: &mut Tx) {
     }
     match file.replace(Some(&edit.expected), &next, false) {
         Ok(()) => {
-            if let Some(session) = session {
-                repo::record(&session, file, &edit.expected, &next);
+            if let Some(id) = &session {
+                let coalesce = edit.last_session.as_ref() == Some(id);
+                repo::record(id, file, &edit.expected, &next, coalesce);
             }
+            edit.last_session = session;
             edit.expected = next;
             d.error = None;
+            repo::mark_stale(s);
         }
         Err(e) => {
-            edit.paused = true;
+            edit.save = Save::Conflict;
             d.error = Some(e.to_string());
         }
     }

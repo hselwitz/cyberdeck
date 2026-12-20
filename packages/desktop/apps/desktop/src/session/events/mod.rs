@@ -586,22 +586,25 @@ impl App {
             .is_some_and(|shown| shown == sid || self.root_of(shown) == self.root_of(sid))
     }
 
-    /// Records newly created child sessions synchronously on the SSE stream so `has_running_child`,
-    /// `root_of`, and family status know `parent` before the server read settles, then fetches the
-    /// authoritative `SessionInfo` (`packages/client/src/solid/data.ts:901-905` calls `session.sync`).
+    /// A new session can fail or ask for input before the first list refresh. Record its
+    /// location, title and parent immediately so activity and notifications can resolve it.
     fn apply_created(&mut self, ty: &str, data: &Value, sid: &str, now: i64) -> bool {
         if ty != "session.created" || sid.is_empty() { return false; }
-        let Some(parent) = data["parentID"].as_str().filter(|p| !p.is_empty()) else { return false };
-        crate::shell::navigation::subagents::note(self, parent, true);
+        let parent = data["parentID"].as_str().unwrap_or_default();
+        if !parent.is_empty() {
+            crate::shell::navigation::subagents::note(self, parent, true);
+        } else if data["location"]["directory"].as_str().is_none() {
+            return false;
+        }
         if let Some(idx) = self.session_index(sid) {
-            if rune::Tracked::untracked(&self.sessions)[idx].parent.is_none() {
+            if !parent.is_empty() && rune::Tracked::untracked(&self.sessions)[idx].parent.is_none() {
                 self.sessions[idx].parent = opencode_kit::model::intern_parent(parent);
                 return true;
             }
             return false;
         }
         let created = event_ms(data, now);
-        self.sessions.push(opencode_kit::model::SessionInfo {
+        let mut info = opencode_kit::model::SessionInfo {
             id: opencode_kit::model::SharedStr::new(sid),
             parent: opencode_kit::model::intern_parent(parent),
             project: opencode_kit::model::intern_project(data["projectID"].as_str().unwrap_or("")),
@@ -613,8 +616,13 @@ impl App {
             created,
             browser: opencode_kit::model::BrowserGrant::of(&data["permissions"]),
             ..Default::default()
-        });
-        self.fetch_info(sid);
+        };
+        info.set_workspace_id(data["location"]["workspaceID"].as_str().map(Box::from));
+        self.sessions.push(info);
+        // Roots already receive authoritative metadata from the scheduled recent-page refresh.
+        if !parent.is_empty() {
+            self.fetch_info(sid);
+        }
         true
     }
 

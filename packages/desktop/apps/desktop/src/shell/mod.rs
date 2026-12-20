@@ -1,3 +1,4 @@
+pub(crate) mod activity;
 pub mod app_state;
 pub mod appearance;
 pub mod chrome;

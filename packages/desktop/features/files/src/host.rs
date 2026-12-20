@@ -510,6 +510,10 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
         let _ = sid;
     }
     /// Returns the review change status for `path` in session `sid` when no explicit `kinds` map is provided.
+    fn file_activity(&self, _p: &Pal, _sid: &str, _path: &str) -> Option<El> {
+        None
+    }
+
     fn review_file_status(&self, sid: &str, path: &str) -> Option<FileStatus> {
         let _ = (sid, path);
         None

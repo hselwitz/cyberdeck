@@ -304,6 +304,7 @@ pub fn workspace_tree_view_with_pick<H: FilesHost + 'static>(
                         });
                     }
                 }
+                let r = if is_dir { r } else { r.children(s.file_activity(&pal, &sid_rows, tr.id)) };
                 let r = r.children(status.map(|st| chrome::change_letter(&pal, st).ml(6.0)));
                 attach_open_in_context::<H>(r, id)
             },

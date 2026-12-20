@@ -585,6 +585,14 @@ impl FilesHost for App {
         });
     }
 
+    fn file_activity(&self, p: &opencode_ui::palette::Pal, sid: &str, path: &str) -> Option<rune::El> {
+        let dir = self.workspace_directory(sid)?;
+        let owner = crate::shell::activity::editing(self, dir, path)?;
+        let activity = crate::shell::activity::current(self, owner);
+        let label = workbench::editing_label(self, owner);
+        Some(rune::el().key("deck-tree-editing").size(14.0, 16.0).ml(4.0).center()
+            .role("status").label(label.clone()).help(label).children(activity.dot(p)))
+    }
 
     fn review_file_status(&self, sid: &str, path: &str) -> Option<FileStatus> {
         let live_base = self.live_server_ref().map(|s| s.base.as_str());

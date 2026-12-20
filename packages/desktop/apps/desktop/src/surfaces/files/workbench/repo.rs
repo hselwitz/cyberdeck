@@ -24,7 +24,7 @@ pub(super) struct Repository {
     query: TextEdit,
     message: TextEdit,
     source: Subject,
-    notice: Option<Result<String>>,
+    error: Option<String>,
     checked_at: Option<Instant>,
 }
 
@@ -39,6 +39,7 @@ enum Subject {
 enum Phase {
     #[default]
     Ready,
+    Refreshing(u64),
     Running(u64, &'static str),
 }
 
@@ -54,6 +55,8 @@ enum Page {
     Compose {
         scope: Scope,
         files: Vec<Pick>,
+        stage: Stage,
+        stale: bool,
     },
     Outgoing(Arc<Push>, usize),
     Detail {
@@ -66,6 +69,19 @@ enum Page {
 enum Scope {
     Session,
     All,
+    HistoryUnavailable,
+}
+
+impl Scope {
+    fn includes(self, origin: Origin) -> bool {
+        self != Self::Session || origin == Origin::Session
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stage {
+    Review,
+    Message,
 }
 
 #[derive(Clone)]
@@ -95,6 +111,11 @@ enum Response {
 
 impl Repository {
     fn selection_changed(&mut self) {
+        if let Page::Compose { stage, files, .. } = &mut self.page
+            && !files.iter().any(|pick| pick.checked.contains(&true))
+        {
+            *stage = Stage::Review;
+        }
         if matches!(self.source, Subject::Generated) {
             self.message = TextEdit::new("");
             self.source = Subject::Manual;
@@ -130,10 +151,10 @@ impl Repository {
                     previous: Box::new(std::mem::take(&mut self.page)),
                 };
             }
-            Ok(Response::Done(text)) => {
+            Ok(Response::Done(_)) => {
                 self.page = Page::Review;
                 self.message = TextEdit::new("");
-                self.notice = Some(Ok(text));
+                self.source = Subject::Manual;
             }
             Ok(Response::Message(message, commit)) => {
                 self.message = TextEdit::new(message);
@@ -143,11 +164,11 @@ impl Repository {
             Ok(Response::Suggestion(message)) => {
                 self.message = TextEdit::new(message);
                 self.source = Subject::Generated;
-                self.notice = Some(Err(fail(
-                    "Model unavailable. Review the local suggestion before committing.",
-                )));
+                self.error = Some(
+                    "Model unavailable. Review the local suggestion before committing.".into(),
+                );
             }
-            Err(error) => self.notice = Some(Err(error)),
+            Err(error) => self.error = Some(error.to_string()),
         }
         false
     }
@@ -161,10 +182,72 @@ fn edit(s: &mut App) -> &mut Repository {
 }
 
 pub(super) fn review(s: &mut App) {
-    if matches!(state(s).phase, Phase::Ready) {
+    if !matches!(state(s).phase, Phase::Running(..)) {
         edit(s).page = Page::Review;
-        edit(s).notice = None;
+        edit(s).error = None;
     }
+}
+
+pub(super) fn choosing(s: &App) -> bool {
+    matches!(
+        s.kernel.slots.untracked(&WORK).repo.page,
+        Page::Compose { .. }
+    )
+}
+
+pub(super) fn mark_stale(s: &mut App) {
+    if choosing(s)
+        && let Page::Compose { stale, .. } = &mut edit(s).page
+    {
+        *stale = true;
+    }
+}
+
+pub(super) fn refresh_changes(s: &mut App, tx: &mut Tx) {
+    refresh(s);
+    start(s, Action::Status, tx);
+}
+
+pub(crate) fn session_edits(s: &mut App, id: &str, tx: &mut Tx) {
+    if s.active_session_id() != Some(id) || s.busy(id) || s.narrow() {
+        return;
+    }
+    open_picker(s, id, Action::Compose, tx);
+}
+
+pub(crate) fn open_branches(s: &mut App, tx: &mut Tx) {
+    if let Some(id) = s.workspace_id().map(str::to_owned) {
+        open_picker(s, &id, Action::Branches, tx);
+    }
+}
+
+fn open_picker(s: &mut App, id: &str, action: Action, tx: &mut Tx) {
+    let Some(dir) = local(s).filter(|dir| !opencode_kit::path::is_scratch(dir)) else {
+        return;
+    };
+    let repo = state(s);
+    if repo.session != id || repo.dir != dir {
+        let dir = dir.to_owned();
+        *edit(s) = Repository {
+            dir,
+            session: id.to_owned(),
+            ..Repository::default()
+        };
+    }
+    s.open_review_for_session(
+        id,
+        Some(crate::review::ChangeMode::Git),
+        None,
+        None,
+        None,
+        tx,
+    );
+    if choosing(s) && matches!(action, Action::Compose) {
+        tx.focus_when_shown("deck-reselect", tx.focus_visible());
+    } else {
+        start(s, action, tx);
+    }
+    tx.instant();
 }
 
 pub(super) fn poll(s: &mut App, tx: &mut Tx, completed: bool) -> bool {
@@ -174,6 +257,9 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx, completed: bool) -> bool {
         if !repo.session.is_empty() {
             *edit(s) = Repository::default();
         }
+    }
+    if completed {
+        mark_stale(s);
     }
     if !s.side_open() || s.narrow() || s.settings_open() {
         return false;
@@ -189,7 +275,7 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx, completed: bool) -> bool {
     {
         return false;
     }
-    if !completed && !matches!(repo.page, Page::Review) {
+    if choosing(s) || (!completed && !matches!(repo.page, Page::Review)) {
         return false;
     }
     let Some(dir) = local(s).filter(|d| !opencode_kit::path::is_scratch(d)) else {
@@ -211,7 +297,7 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx, completed: bool) -> bool {
 
 fn start(s: &mut App, action: Action, tx: &mut Tx) {
     let repo = state(s);
-    if !matches!(repo.phase, Phase::Ready)
+    if matches!(repo.phase, Phase::Running(..))
         || local(s) != Some(&repo.dir)
         || s.workspace_id() != Some(&repo.session)
     {
@@ -231,11 +317,11 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 .untracked(&WORK)
                 .documents
                 .iter()
-                .any(|(f, d)| f.dir == repo.dir && d.edit.as_ref().is_some_and(|e| e.paused)))
+                .any(|(f, d)| f.dir == repo.dir && d.edit.as_ref().is_some_and(|e| e.paused())))
     {
-        edit(s).notice = Some(Err(fail(
-            "Wait for active sessions and resolve paused edits in this checkout first.",
-        )));
+        edit(s).error = Some(
+            "Wait for active sessions and resolve paused edits in this checkout first.".into(),
+        );
         tx.instant();
         return;
     }
@@ -248,6 +334,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
         Action::Pull => "Pulling…",
         Action::Preview => "Checking outgoing commits…",
         Action::Send(_) => "Pushing…",
+        Action::Compose if repo.session.starts_with('/') => "Reading changes…",
         Action::Compose => "Matching session edits…",
         Action::Generate(_) => "Writing message…",
         Action::Commit => "Committing…",
@@ -261,44 +348,68 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
         vec![]
     };
     let message = repo.message.text.trim().to_owned();
+    let reviewing = matches!(repo.page, Page::Compose { .. });
+    let focus = tx.focus_visible();
     let model = matches!(action, Action::Generate(_)).then(|| s.selection().model);
     let work = s.kernel.slots.get_mut(&WORK);
     work.request_id += 1;
     let serial = work.request_id;
-    work.repo.phase = Phase::Running(serial, label);
-    if !label.is_empty() {
-        work.repo.notice = None
-    }
+    // An explicit command supersedes a silent status poll. Its old reply is ignored by serial.
+    work.repo.phase = if matches!(action, Action::Status) {
+        Phase::Refreshing(serial)
+    } else {
+        work.repo.error = None;
+        Phase::Running(serial, label)
+    };
     s.job_after(Duration::ZERO, move |server| {
+        // The conversation can open this picker without ever having mounted the Git panel.
+        let refresh_status = matches!(action, Action::Compose | Action::Branches);
+        let status = if refresh_status {
+            Status::read(&dir)
+        } else {
+            status.ok_or_else(|| fail("Open a Git checkout first."))
+        };
+        let mut synced = None;
         let result = if matches!(action, Action::Status) {
             Ok(Response::Status)
-        } else if let Some(status) = status.as_ref() {
-            perform(
-                action,
-                server,
-                &session,
-                &dir,
-                status,
-                model.as_ref(),
-                &selected,
-                &message,
-            )
         } else {
-            Err(fail("Open a Git checkout first."))
+            status.and_then(|status| {
+                let response = perform(
+                    action, server, &session, &dir, &status, model.as_ref(), &selected, &message,
+                );
+                // A failed reload leaves the old blocks tied to their original HEAD.
+                if refresh_status && (response.is_ok() || !reviewing) {
+                    synced = Some(Some(status));
+                }
+                response
+            })
         };
-        let changed = matches!(result, Ok(Response::Done(_)));
-        let synced = if matches!(result, Ok(Response::Status) | Ok(Response::Done(_))) {
-            Some(Status::read(&dir).ok())
-        } else {
-            None
-        };
+        if matches!(result, Ok(Response::Status) | Ok(Response::Done(_))) {
+            synced = Some(Status::read(&dir).ok());
+        }
         Box::new(move |s, tx| {
-            if !matches!(state(s).phase,Phase::Running(id,_) if id==serial) {
+            if !matches!(state(s).phase, Phase::Running(id,_) | Phase::Refreshing(id) if id == serial) {
                 return;
             }
             if local(s) != Some(&dir) || s.workspace_id() != Some(&session) {
                 *edit(s) = Repository::default();
                 return;
+            }
+            let changed = matches!(result, Ok(Response::Done(_)));
+            if matches!(result, Ok(Response::Page(Page::Review))) {
+                refresh(s);
+            }
+            if let Ok(Response::Page(Page::Compose { scope, .. })) = &result
+                && s.is_review_active()
+            {
+                let key = if *scope == Scope::Session { "deck-this" } else { "deck-reselect" };
+                tx.focus_when_shown(key, focus);
+            }
+            if let Ok(Response::Done(message)) = &result {
+                crate::status_toast::succeed(s, message.clone(), "");
+            }
+            if let Err(error) = &result && state(s).status.is_none() && synced.is_none() {
+                crate::status_toast::fail(s, "Couldn’t review changes", error.to_string());
             }
             let repo = edit(s);
             if let Some(status) = synced {
@@ -310,7 +421,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
             if changed {
                 let work = s.kernel.slots.get_mut(&WORK);
                 work.documents
-                    .retain(|f, d| f.dir != dir || d.edit.as_ref().is_some_and(|e| e.paused));
+                    .retain(|f, d| f.dir != dir || d.edit.as_ref().is_some_and(|e| e.paused()));
                 work.inspection = super::changes::Inspection::Idle;
                 work.operation = super::changes::Operation::Idle;
                 s.refresh_workspace_tree(&session, true);
@@ -360,16 +471,17 @@ fn perform(
         Action::Send(preview) => Response::Done(preview.send(dir, status)?),
         Action::Commit => Response::Done(selection::commit(dir, status, selected, message)?),
         Action::Compose => {
-            status.verify(dir)?;
+            if status.changed == 0 {
+                return Ok(Response::Page(Page::Review));
+            }
             let changes = selection::scan(dir, status)?;
-            let files = wait(evidence::collect(server, session, dir, changes))?;
+            let (scope, files) = wait(evidence::collect(server, session, dir, changes))?;
+            status.verify(dir)?;
             Response::Page(Page::Compose {
-                scope: if session.starts_with('/') {
-                    Scope::All
-                } else {
-                    Scope::Session
-                },
+                scope,
                 files,
+                stage: Stage::Review,
+                stale: false,
             })
         }
         Action::Generate(commit) => {
@@ -428,4 +540,4 @@ fn wait<T>(_: impl Future<Output = Result<T>>) -> Result<T> {
 }
 
 pub(super) use evidence::record;
-pub(super) use view::{compact, panel};
+pub(super) use view::panel;

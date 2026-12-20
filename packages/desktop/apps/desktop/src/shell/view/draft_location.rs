@@ -114,8 +114,10 @@ pub(in crate::shell::view) fn location(s: &App, p: &Pal, show_folder: bool) -> E
             .child(icon(&ic::BRANCH, 16.0).color(p.accent))
             .children(label.map(|l| text(l.to_owned()).dir(rune::Direction::Auto).font(UI).color(p.muted).group_color(p.text).truncate_fade()))
             .children(skeleton.then(|| el().key("branch-skeleton").size(48.0, 8.0).radius(4.0).fill(p.layer2).a11y_hidden()))
+            .child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon_muted))
             .children(onboarding.then(|| el().key("workspace-onboarding-dot").size(6.0, 6.0).radius(3.0).fill(p.accent)))
     });
+    let shared = chrome().workspace_header() && !projectless && s.draft_workspace().is_some();
     let pickers = row()
         .key("location-pickers")
         .shrink()
@@ -128,7 +130,8 @@ pub(in crate::shell::view) fn location(s: &App, p: &Pal, show_folder: bool) -> E
                 .child(icon(if server.is_sidecar() { &ic::MONITOR } else { &ic::SERVER }, 16.0).color(p.icon_muted))
                 .child(text(label).font(UI).color(p.muted).truncate_fade())
         }))
-        .child(button)
+        .children((!shared).then_some(button))
+        .children((shared && branch.is_some()).then(|| text(t!("session.new.workspace.runIn")).font(UI).color(p.muted)))
         .children(branch);
     row()
         .key("location")

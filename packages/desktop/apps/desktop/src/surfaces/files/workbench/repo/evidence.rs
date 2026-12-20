@@ -2,7 +2,7 @@
 //! and successful editor saves can preselect a Git block.
 use super::super::{File, STORE};
 use super::{
-    driver::fail,
+    Scope,
     selection::{Block, Change, blocks},
 };
 use opencode_kit::{
@@ -51,9 +51,9 @@ fn saved(key: &str) -> Vec<Edit> {
         .unwrap_or_default()
 }
 
-// Keep hashes, never a second copy of the user's source in preferences. Consecutive
-// keystrokes rewriting a line form one edit, scoped to the session at save time.
-pub(in super::super) fn record(session: &str, file: &File, old: &str, new: &str) {
+// Coalesce keystrokes only within one open editor and session. A local commit
+// closes the editor, so the next save must start from the newly committed line.
+pub(in super::super) fn record(session: &str, file: &File, old: &str, new: &str, coalesce: bool) {
     let mut left = old.split_inclusive('\n').peekable();
     let mut right = new.split_inclusive('\n').peekable();
     let mut line = 0;
@@ -81,7 +81,8 @@ pub(in super::super) fn record(session: &str, file: &File, old: &str, new: &str)
         after: hash(&after.concat()),
         time,
     };
-    if let Some(last) = edits.last()
+    if coalesce
+        && let Some(last) = edits.last()
         && last.to == line
         && last.after == next.before
         && !before.is_empty()
@@ -155,19 +156,26 @@ pub(super) async fn collect(
     session: &str,
     dir: &str,
     changes: Vec<Change>,
-) -> Result<Vec<Pick>> {
+) -> Result<(Scope, Vec<Pick>)> {
     let mut all = HashMap::<String, Vec<Edit>>::new();
-    if !session.starts_with('/') && !changes.is_empty() {
+    let mut scope = if session.starts_with('/') {
+        Scope::All
+    } else {
+        Scope::Session
+    };
+    if scope == Scope::Session && !changes.is_empty() {
         for file in &changes {
             all.insert(file.path.clone(), saved(&key(session, dir, &file.path)));
         }
         let mut query = "order=desc".to_owned();
         'pages: loop {
             let url = format!("/api/session/{session}/message?limit=50&{query}");
-            let (page, _) = server
-                .read_message_page(&url, true, false)
-                .await
-                .map_err(|_| fail("Session history unavailable. Retry after reconnecting."))?;
+            let Ok((page, _)) = server.read_message_page(&url, true, false).await else {
+                // Partial history cannot establish attribution. Offer the full patch for manual review.
+                all.clear();
+                scope = Scope::HistoryUnavailable;
+                break;
+            };
             for msg in page.messages {
                 if let Message::Notice(notice) = &msg
                     && matches!(notice.kind, NoticeKind::Moved { .. })
@@ -215,7 +223,12 @@ pub(super) async fn collect(
                             continue;
                         }
                         if let Some(patch) = item["patch"].as_str() {
-                            for part in blocks(patch)?.into_iter().take(1024 - edits.len()) {
+                            let Ok(parts) = blocks(patch) else {
+                                all.clear();
+                                scope = Scope::HistoryUnavailable;
+                                break 'pages;
+                            };
+                            for part in parts.into_iter().take(1024 - edits.len()) {
                                 edits.push(Edit::from_part(&part, step.created));
                             }
                         }
@@ -230,7 +243,7 @@ pub(super) async fn collect(
                 .finish();
         }
     }
-    Ok(changes
+    let mut files: Vec<Pick> = changes
         .into_iter()
         .map(|file| {
             let mut edits = all.remove(&file.path).unwrap_or_default();
@@ -260,5 +273,11 @@ pub(super) async fn collect(
                 expanded: false,
             }
         })
-        .collect())
+        .collect();
+    if let Some(first) = files.iter_mut().find(|pick| {
+        !pick.file.unsupported && pick.origins.iter().any(|origin| scope.includes(*origin))
+    }) {
+        first.expanded = true;
+    }
+    Ok((scope, files))
 }

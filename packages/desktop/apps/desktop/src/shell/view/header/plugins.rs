@@ -197,6 +197,18 @@ pub(crate) fn version(s: &App) -> u64 {
     h.finish()
 }
 
+pub(in crate::shell::view) fn composer_context(
+    s: &App,
+    p: &Pal,
+    info: &SessionInfo,
+    snapshot: Option<ContextSnapshot>,
+) -> Option<El> {
+    if !native_enabled(s, "context") {
+        return None;
+    }
+    context_button(s, p, info, None, false, "", snapshot)
+}
+
 /// Builds all `session.header` action triggers for `info`, interleaving native `context` (order
 /// 10) and `details` (order 20) triggers with any third-party or overridden `session.header`
 /// plugin slots in exact declared `order`.
@@ -209,7 +221,7 @@ pub(super) fn header_actions(
     scope: &str,
     precomputed: Option<ContextSnapshot>,
 ) -> Vec<El> {
-    let ctx_el = native_enabled(s, "context")
+    let ctx_el = ((s.narrow() || !scope.is_empty()) && native_enabled(s, "context"))
         .then(|| context_button(s, p, info, t, compact, scope, precomputed))
         .flatten();
     let det_el = native_enabled(s, "details")

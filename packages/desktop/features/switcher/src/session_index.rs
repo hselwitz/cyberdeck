@@ -18,6 +18,10 @@ pub struct SessionScope<'a> {
 impl SessionScope<'_> {
     pub fn matches(self, dir: &str, id: Option<&str>) -> bool {
         use opencode_kit::path;
+        // Each standalone task has a different managed directory.
+        if path::is_scratch(self.dir) {
+            return path::is_scratch(dir);
+        }
         (self.id.is_some() && self.id == id) || path::same(path::trim(self.dir), path::trim(dir))
     }
 

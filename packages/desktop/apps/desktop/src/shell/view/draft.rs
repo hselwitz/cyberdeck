@@ -83,15 +83,7 @@ pub(crate) fn draft_handoff(s: &App, panel: El) -> El {
 }
 
 pub(crate) fn cyberdeck_mark(p: &Pal) -> El {
-    let rail = |w| el().w(w).h(4.0).fill(p.text);
-    let mark = col()
-        .child(rail(22.0))
-        .child(row().center_y().gap(5.0)
-            .child(el().w(4.0).h(12.0).fill(p.text))
-            .child(el().w(13.0).h(4.0).fill(p.interactive)));
-    row().key("wordmark-row").w_full().justify_center().center_y().gap(12.0)
-        .child(mark.child(rail(22.0)))
-        .child(text("CYBERDECK").font(TextStyle::new(23.0, 640.0).lh(32.0).tracking(2.2)).color(p.text))
+    opencode_ui::brand::wordmark(p, 22.0).key("wordmark-row").w_full().justify_center()
 }
 
 fn draft_heading() -> El {

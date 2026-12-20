@@ -1,10 +1,10 @@
 # Architecture and upstream maintenance
 
-Cyberdeck 0.1 keeps the v2.6.4 process boundary. The native Rust/Rune window talks to the bundled OpenCode service. No new orchestrator, database, provider adapter or protocol was introduced. Paths below start in packages/.
+Cyberdeck 0.7.1 keeps the v2.6.4 process boundary. The native Rust/Rune window talks to the bundled OpenCode service. Paths below start in packages/.
 
 ## From prompt to edit
 
-1. **Desktop.** desktop/apps/desktop/src/main.rs establishes per-user paths before Rune starts. The shell/view draft and splash share a wordmark. The dark palette is a selectable entry in apps/desktop/assets/themes.json. The settings feature persists appearance choices. The original theme and other themes remain selectable. Graphite adds workspace controls and session status in shell/view/graphite.rs. See the [Rune wiring guide](../packages/desktop/ARCHITECTURE.md).
+1. **Desktop.** desktop/apps/desktop/src/main.rs establishes per-user paths before Rune starts. The shell, Home, project picker, settings and transcript share the mark in `crates/opencode-ui/src/brand.rs`. The Graphite light and dark palettes live in `apps/desktop/assets/themes.json`. The settings feature persists appearance choices. The original theme and other themes remain selectable. Graphite adds workspace controls and session status in shell/view/graphite.rs. See the [Rune wiring guide](../packages/desktop/ARCHITECTURE.md).
 2. **Connection.** desktop/apps/desktop/src/workspace/servers/sidecar finds the bundled opencode-cli, resolves its version, and spawns or adopts a managed service. shell_env.rs reapplies the Cyberdeck roots after login-shell discovery. The service registration and desktop single-instance lock must stay separate from upstream. Never point both at a shared database.
 3. **API.** cli/src supplies the executable. server/src/api.ts, routes.ts, handlers/, auth.ts and event-feed.ts expose requests and updates. protocol defines shared contracts. desktop/crates/opencode-kit and opencode-runtime connect the UI to server state. Keep server authorization and permission checks in the request and execution paths.
 4. **Execution.** core/src/agent.ts defines agent behavior. session/prompt.ts and session/runner/ turn instructions, history and tools into model calls. session/run-coordinator.ts serializes work per key. session/context.ts, instructions.ts, history.ts, context-usage.ts and compaction.ts govern context and reduction. Preserve tool-call and result ordering when adding context.
@@ -26,13 +26,31 @@ For upgrades, compare the pinned release with the proposed release in a separate
 
 Review lockfiles, Rust and Bun pins, the CLI version in build.sh, theme defaults, credential paths and session migrations. Run the full build and manual verification on a separate macOS test account before opening a migrated profile. Preserve a backup of both stores while the service is stopped. If modifying public HttpApi definitions, regenerate clients from packages/client per AGENTS.md.
 
-## Desktop workspaces in 0.6
+## Live awareness
+
+The desktop’s `shell/activity` module projects existing session metadata, pending requests, execution events and job state into the sidebar, session header and Activity popover. Requests take precedence over work. The global count folds running descendants into their root session on the selected service. Project and standalone filters apply separately to navigation and search.
+
+The event handler retains at most 128 in-flight actions per window. It pairs tool names with arguments by service, session and call ID, keeping a display label, tool category and up to 64 checkout-relative file targets per action. Execution boundaries and disconnects clear stale detail. A run already in progress can show “Working” until another event supplies detail. The existing one-time request reads on connection also cover running families with the sidebar hidden.
+
+Terminal indicators require an explicit execution outcome. The service’s viewed time clears unread results. The popover shows the eight most recent root results in the last 24 hours from loaded session metadata. Activity adds no transcript fetches, periodic server queries, storage, model requests or protocol changes.
+
+## Workspace awareness
+
+The stream worker extracts patch headers and forwards compact path and line counts from existing tool metadata. The file tree and editor share the same checkout and path lookup, including pending edit permissions. A filename alone cannot match a file in another directory. Shell commands and external programs may write without declaring targets.
+
+For an overlapping edit, the editor holds manual input in the window and blocks review writes to the file. A successful tool mutation checks matching open documents. Resuming autosave requires unchanged disk contents. Explicit reload replaces the buffer only after a successful read. This is optimistic conflict detection. It does not lock the filesystem or persist paused buffers on exit.
+
+`shell/activity/runs.rs` retains up to 64 recent or in-progress root runs in a window. It counts successful tools and up to 64 distinct files with reported line changes, folding child work into the active parent. Only an observed success with a matching idle timestamp exposes a summary. Links open the current Git review at the first reported file. Commit attribution still uses its own evidence.
+
+The macOS host routes the existing notification kinds through Rune. The opt-in `backgroundSessions` preference lives alongside the existing notification switches. While Cyberdeck is focused, only the foreground window can post these alerts, and its active session family is excluded. Event claims prevent duplicate alerts across windows. Native delivery still respects system permission, session muting and preview preferences.
+
+## Desktop workspaces
 
 The local desktop uses the selected checkout path as a workspace key before the first message. The shell resolves it in `shell/panels.rs`. Files, quick open, panels and terminals use the workspace key. Chat and model operations still require a real session. A new session can reuse the checkout’s panel strip, while existing session strips keep their own layouts. Persistent terminals use a stable path-derived group ID and an explicit working directory.
 
 New task uses the server scratch API when enabled. On the bundled Mac service without that endpoint, the desktop creates the same UUID folder structure locally. The runtime recognizes those folders as individual scratch projects. Remote servers retain their own folder management.
 
-The native file panel wraps the existing viewer for local Mac workspaces. `apps/desktop/src/surfaces/files/workbench` holds the editor, file replacement and Git review logic. Editor state is keyed by directory and path. Autosave checks the previous bytes before replacing a regular file via a sibling temporary file. The editor retains basic Unix permissions and uniform CRLF line endings. Use an external editor for files that need extended attributes or ACLs preserved.
+The native file panel wraps the existing viewer for local Mac workspaces. The workbench owns the path, mode selector and file actions for local documents. The bundled file plugin keeps tree navigation and the standalone viewer retains its own toolbar. `apps/desktop/src/surfaces/files/workbench` holds the editor, file replacement and Git review logic. Editor state is keyed by directory and path. Autosave checks the previous bytes before replacing a regular file via a sibling temporary file. The editor retains basic Unix permissions and uniform CRLF line endings. Use an external editor for files that need extended attributes or ACLs preserved.
 
 The built-in Review panel owns Files Changed. The desktop decorates its existing unified and split rows with local undo controls. A block is a run of additions and removals bounded by unchanged lines. The desktop compares the displayed Git blocks to an unstaged diff in a background job. Before writing, it rechecks the block, verifies that reversing the working changes reproduces the exact index text and compares the current disk bytes. Undo leaves the index untouched. The per-directory review preference follows the active session's busy-to-idle transition and opens this same panel without gating execution. Folder expansion and source offsets use the desktop preference store.
 

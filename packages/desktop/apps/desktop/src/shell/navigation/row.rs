@@ -247,7 +247,9 @@ fn render_session_row(
     let nesting = nesting_of(design, under_project);
     // Subagents nest under their parent's tile instead of repeating it.
     let tile = design.tile() && !under_project && sr.depth == 0;
-    let stacked = design.two_line() || sr.hidden_until_reply;
+    let activity = crate::shell::activity::for_row(s, &info.server, &info.id, sr.status);
+    let elapsed = activity.elapsed(s);
+    let stacked = design.two_line() || sr.hidden_until_reply || activity.live();
     let target_mark = Target::on(&info.server, &info.id, Spot::Row);
     let marked = s.kernel.slots.get(&crate::session_menu::MENUS).on.as_ref() == Some(&target_mark);
     let muted = crate::session_menu::preferences::muted(&info.server, &info.id);
@@ -287,13 +289,13 @@ fn render_session_row(
             (sr.status, sr.depth, sr.subagents, sr.pinned, selected, sr.archived, sr.hidden_until_reply, ArchiveAction::for_row(sr)),
             (drag_offset.to_bits(), drag_lifted),
             (pos, size, under_project, under_server, marked, muted, has_draft, multi_selected, heard),
-            (design, actions, server_label.as_deref(), age_label.as_deref()),
+            (design, actions, server_label.as_deref(), age_label.as_deref(), activity, &elapsed),
         )
             .hash(&mut h);
         h.finish()
     };
 
-    let h = design.height();
+    let h = if stacked { TWO_LINE_H } else { design.height() };
     let row_el = rune::memo(row_key.as_str(), row_ver, || {
         let title = crate::tabs::tab_title(&info.title);
         // Reserve the trailing slot beside the status column; the title stays at its
@@ -315,7 +317,7 @@ fn render_session_row(
         // beside it; the title only gives way to whatever reaches past those.
         let mark = match sr.status {
             Status::Idle if muted => Some(crate::view::sidebar::pins::muted_mark(p)),
-            st => status_mark(p, st),
+            st => activity.dot(p).or_else(|| status_mark(p, st)),
         };
         // A draft takes the status column when there's no mark, as side tabs' rows do.
         let draft_beside = has_draft && mark.is_some();
@@ -329,7 +331,7 @@ fn render_session_row(
         let unread = sr.status == Status::Unread;
         let title_color = match () {
             _ if sr.archived => p.faint,
-            _ if highlighted => p.text,
+            _ if highlighted || activity.live() => p.text,
             _ if unread => p.muted,
             _ => p.faint,
         };
@@ -360,9 +362,7 @@ fn render_session_row(
         } else {
             space.child(lane(false))
         };
-        // Status sits in one column at the row's end, on the first line: the activity ring while
-        // working, a dot when unread (blue), waiting on you (yellow) or failed (red), or the muted
-        // bell. Every row reserves it; on hover the actions replace it and the time beside it.
+        // Leave the first line's trailing space available for inline actions on hover.
         let line1 = row()
             .key("line1")
             .w_full()
@@ -388,7 +388,11 @@ fn render_session_row(
                 }
             })
             .children(inline);
-        let line2 = design.second_line(p, &info.project_name, server_label.as_deref(), age_label.as_deref(), meta);
+        let line2 = if activity.live() {
+            Some(crate::shell::activity::line(p, activity, elapsed.as_deref()))
+        } else {
+            design.second_line(p, &info.project_name, server_label.as_deref(), age_label.as_deref(), meta)
+        };
         let hidden = sr.hidden_until_reply.then(|| fade(text(t!("navigation.archived.hidden")).font(SUB_META).color(p.faint), SUB_META));
         let stack = col().grow(1.0).shrink().min_w(0.0).gap(design.line_gap()).child(line1).children(line2).children(hidden);
         let leading = tile.then(|| {
@@ -400,7 +404,7 @@ fn render_session_row(
         let row_el = row()
             .key(row_key.clone())
             .role("button")
-            .label(title)
+            .label(if activity == crate::shell::activity::Activity::Idle { title } else { format!("{title} · {}", activity.label()) })
             .focus_selected(selected)
             .position_in_set(pos, size)
             .w_full()

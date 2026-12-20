@@ -255,12 +255,12 @@ pub(super) fn header_with_context(
         (p.theme, p.generation, p.dark),
         opencode_i18n::locale().id(),
         rune::text::font_epoch(),
-        (c.sidebar_header(), c.lights_end.to_bits(), s.narrow()),
+        (c.sidebar_header(), c.workspace_header(), c.lights_end.to_bits(), s.narrow()),
         (session_view::style::touch_controls(), session_view::style::settled_software(), launch),
         opencode_kit::model::project_sandboxes_version(),
         s.kernel.slots.version(&crate::new_worktree::NEW_WORKTREE),
         crate::servers::runtime::active_server_semantic_stamp(s),
-        info_hash,
+        (info_hash, info.map(|i| (i.outcome, i.unread(), s.busy(&i.id)))),
         toggle_in_strip,
         (
             plugins::version(s),
@@ -338,9 +338,11 @@ fn header_in_with_toggle(
             .min_w(0.0);
         if let Some(info) = info {
             let slash_beat = if proj.is_none() { 0 } else { 2 + usize::from(worktree.is_some()) };
-            let trigger = super::location::trigger(s, p, project, proj.as_deref(), worktree.as_deref(), fit.collapse(), launch);
+            let shared = super::chrome().workspace_header();
+            let collapse = if shared { 2 } else { fit.collapse() };
+            let trigger = super::location::trigger(s, p, project, proj.as_deref(), worktree.as_deref(), collapse, launch);
             location = location.child(trigger);
-            if proj.is_some() {
+            if proj.is_some() && (!shared || !trail.is_empty()) {
                 location = location.child(crumb(separator(p, !trail.is_empty()).key("session-slash"), launch, slash_beat));
             }
             if !trail.is_empty() {
@@ -431,6 +433,8 @@ fn header_in_with_toggle(
         .ml(6.0)
         .gap(8.0)
         .center_y()
+        .children(info.filter(|_| scope.is_empty() && !s.narrow() && status_el.is_none())
+            .and_then(|i| super::graphite::status(s, p, &i.id)))
         .children(status_el)
         .children(find_el.map(|bar| bar.shrink().min_w(0.0)))
         .children(slots)
@@ -533,7 +537,7 @@ fn header_actions_ctx(s: &App, reserve_side: bool, inset_end: f32, has_status: b
         opencode_i18n::locale().id(),
         session_view::scroller::device_scale().to_bits(),
         rune::text::font_epoch(),
-        c.sidebar_header(),
+        (c.sidebar_header(), c.workspace_header()),
         c.lights_end.to_bits(),
         s.narrow(),
         inset_end.to_bits(),

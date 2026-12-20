@@ -172,6 +172,7 @@ fn react_heard(s: &mut App, h: &crate::events::Heard, motion_wanted: bool, need_
 fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
     match m {
         Incoming::Reconnected => {
+            crate::shell::activity::disconnected(s);
             tx.animated();
             if let crate::Source::Live { server, .. } = Tracked::untracked(&s.source) {
                 server.invalidate_inflight_gets();

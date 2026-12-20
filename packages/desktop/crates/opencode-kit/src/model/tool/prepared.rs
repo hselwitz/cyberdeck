@@ -27,6 +27,8 @@ pub struct PreparedToolCalled {
     pub(crate) scanned_name: Option<Box<str>>,
     pub(crate) input_scan: InputScanResult,
     pub(crate) input_cold: ColdStr,
+    /// Only hunk targets cross the live UI boundary, never the patch body.
+    targets: Box<[Box<str>]>,
 }
 
 /// Worker-prepared `session.tool.success` / `session.tool.failed` payload: `content`, `error`,
@@ -137,7 +139,31 @@ impl PreparedToolPayload {
     }
 }
 
+// Parse the operation headers on the stream worker while the input is hot.
+// Added/removed/context lines have a prefix and cannot be operation headers.
+fn patch_targets(name: &str, raw: &str) -> Box<[Box<str>]> {
+    if !matches!(name, "patch" | "apply_patch") && !(name.is_empty() && raw.contains("\"patchText\"")) {
+        return Box::default();
+    }
+    #[derive(serde::Deserialize)]
+    struct Patch {
+        #[serde(rename = "patchText")]
+        text: String,
+    }
+    let Ok(patch) = serde_json::from_str::<Patch>(raw) else { return Box::default() };
+    PreparedToolCalled::patch_paths(&patch.text).map(Box::from).collect()
+}
+
 impl PreparedToolCalled {
+    /// The original patch input may also arrive directly during replay.
+    pub fn patch_paths(patch: &str) -> impl Iterator<Item = &str> {
+        patch.lines().filter_map(|line| {
+            ["*** Update File:", "*** Add File:", "*** Delete File:", "*** Move to:"]
+                .iter().find_map(|prefix| line.strip_prefix(prefix))
+                .map(str::trim).filter(|path| !path.is_empty() && path.len() <= 1024)
+        }).take(64)
+    }
+
     /// Scans `raw_input` and compresses it via `ColdStr::compress_raw_json` off the UI poll loop.
     pub fn build(
         wire_name: Option<Box<str>>,
@@ -153,6 +179,7 @@ impl PreparedToolCalled {
             scanned_name: known_name.map(Box::from),
             input_scan,
             input_cold,
+            targets: patch_targets(scan_name, &clean),
         }
     }
 
@@ -182,6 +209,9 @@ impl PreparedToolCalled {
         if let Some(v) = s.input_name() {
             map.insert("name".to_owned(), Value::String(v.to_owned()));
         }
+        if !self.targets.is_empty() {
+            map.insert("targets".to_owned(), Value::Array(self.targets.iter().map(|p| Value::String(p.to_string())).collect()));
+        }
         if map.is_empty() {
             Value::Null
         } else {
@@ -194,6 +224,7 @@ impl PreparedToolCalled {
             .as_deref()
             .map_or(0, str::len)
             .saturating_add(self.scanned_name.as_deref().map_or(0, str::len))
+            .saturating_add(self.targets.iter().map(|p| size_of::<Box<str>>() + p.len()).sum::<usize>())
             .saturating_add(self.input_scan.heap_bytes())
             .saturating_add(self.input_cold.resident_bytes())
     }

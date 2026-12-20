@@ -48,6 +48,17 @@ pub(crate) struct MarksSnapshot<'a> {
 }
 
 impl<'a> MarksSnapshot<'a> {
+    /// Jobs index both owner and root. Present only the root, giving requests priority.
+    pub(crate) fn live_roots(&self) -> impl Iterator<Item = (&'a str, bool)> + '_ {
+        let jobs = self.working_jobs.keys().copied()
+            .filter(|id| !self.busy_roots.contains(id) && self.app.root_of(id) == *id);
+        let working = self.busy_roots.iter().copied().chain(jobs)
+            .filter(|id| !self.requests_by_root.contains_key(id));
+        self.requests_by_root.keys().map(|&id| (id, true))
+            .chain(working.map(|id| (id, false)))
+            .filter(|&(id, _)| id != "global" && !crate::plugin_host::services::session::owners::is_hidden(self.app, id))
+    }
+
     pub(crate) fn family_requests(&self, root: &str) -> (Option<&'a str>, Option<&'a str>) {
         self.requests_by_root.get(root).copied().unwrap_or((None, None))
     }
@@ -440,10 +451,6 @@ impl App {
     }
 }
 
-fn needs_inbox_requests(s: &App) -> bool {
-    rune::Tracked::untracked(&s.settings).new_navigation.recent_list()
-}
-
 fn active_tab_settled(s: &App, open_id: Option<&str>) -> bool {
     if crate::reconnect::down(s) || !rune::Tracked::untracked(&s.stops).active_sync.synced() {
         return false;
@@ -480,7 +487,7 @@ pub(crate) fn parked_readiness(
     let settled = crate::reconnect::link_of(s, key.as_str()) == opencode_kit::servers::link::Link::Online && cells.synced;
     let (sessions_id, sessions_ver) =
         crate::session_cost::sessions_lineage_version_for(s, cells.sessions.0, cells.sessions.1);
-    let flags = u8::from(needs_inbox_requests(s)) | (u8::from(settled) << 1);
+    let flags = u8::from(settled);
     let stamp: StatusPollStamp = (
         [
             sessions_ver, cells.running.1, cells.requests.1, cells.pending.1,
@@ -513,9 +520,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
     let stamp_of = |s: &App, deferring: bool, settled: bool| -> StatusPollStamp {
         let (sessions_id, sessions_ver) = crate::session_cost::sessions_lineage_version(s);
-        let flags = u8::from(needs_inbox_requests(s))
-            | (u8::from(settled) << 1)
-            | (u8::from(deferring) << 2);
+        let flags = u8::from(settled) | (u8::from(deferring) << 1);
         (
             [
                 sessions_ver,
@@ -620,15 +625,14 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
                 }
             }
         }
-        if needs_inbox_requests(s) || s.settings_open() {
-            let rr = rune::Tracked::untracked(&s.request_reads);
-            for sid in s.inbox_request_ids() {
-                if !rr.is_read_or_active(&sid) {
-                    push(ReadKey(sid, None));
-                }
+        // Activity is global even with manual sorting or the sidebar hidden.
+        // Reuse the Inbox's once-per-connection reads for running families.
+        let rr = rune::Tracked::untracked(&s.request_reads);
+        for sid in s.inbox_request_ids() {
+            if !rr.is_read_or_active(&sid) {
+                push(ReadKey(sid, None));
             }
         }
-        let rr = rune::Tracked::untracked(&s.request_reads);
         for p in &*s.pending {
             if !rr.is_key_read_or_active(p.session(), p.directory()) {
                 push(read_key(p.session(), p.directory()));

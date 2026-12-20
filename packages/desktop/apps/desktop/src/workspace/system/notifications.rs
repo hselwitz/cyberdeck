@@ -32,11 +32,9 @@ pub(crate) fn shows(s: &App) -> bool {
     s.kernel.slots.get(&NOTIFIER).shows()
 }
 
-/// Requests browser notification permission from an explicit user gesture when a switch in
-/// `Settings › Notifications` is enabled while permission is undecided (no-op on native builds
-/// or when already granted/denied/unavailable).
+/// Request permission on an explicit switch change only when the OS has no prior decision.
 pub(crate) fn request_permission() {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", target_os = "macos"))]
     rune_notify::permission(|current| {
         if current == rune_notify::Permission::NotDetermined {
             rune_notify::request_permission(|_| {});
@@ -90,6 +88,16 @@ impl NotificationsHost for App {
         crate::windows::app_focused(self)
     }
 
+    fn notify_while_focused(&self, session_id: &str) -> bool {
+        if !cfg!(target_os = "macos") || !self.settings.notify.background_sessions
+            || !self.window.focused || self.window.hidden || self.window.is_settings() {
+            return false;
+        }
+        let server = crate::servers::runtime::active(self);
+        !matches!(&*self.route, crate::Route::Session { id, server: on }
+            if same_peer_key(on, server) && self.root_of(id) == self.root_of(session_id))
+    }
+
     fn window_id(&self) -> &str {
         &self.window.id
     }
@@ -109,7 +117,14 @@ impl NotificationsHost for App {
     fn session_title(&self, session_id: &str) -> Option<String> {
         self.session(session_id)
             .or_else(|| self.inbox_archived().iter().find(|a| a.id == session_id))
-            .map(|s| s.title.to_string())
+            .map(|s| {
+                if cfg!(target_os = "macos") {
+                    let context = crate::shell::activity::context(self, s);
+                    format!("{context} · {}", crate::tabs::tab_title(&s.title))
+                } else {
+                    s.title.to_string()
+                }
+            })
     }
 
     fn session_reply_text(&self, session_id: &str) -> Option<String> {
@@ -180,7 +195,22 @@ impl NotificationsHost for App {
     }
 
     fn tab_title(&self, session_id: &str) -> Option<String> {
-        self.session_alert_title(session_id)
+        let title = self.session_alert_title(session_id);
+        if !cfg!(target_os = "macos") {
+            return title;
+        }
+        if title.is_none() {
+            // Activity also tracks roots with no open tab in manual and horizontal layouts.
+            let info = self.session_untracked(session_id)?;
+            let server = crate::servers::runtime::active(self);
+            if info.parent.is_some() || info.is_archived() || crate::view::is_automation(&info.title)
+                || crate::session_menu::preferences::hidden(server, session_id)
+                || crate::plugin_host::services::session::owners::is_hidden(self, session_id)
+            {
+                return None;
+            }
+        }
+        NotificationsHost::session_title(self, session_id).or(title)
     }
 
     fn is_known_live_server(&self, server: &ServerKey) -> bool {

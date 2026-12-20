@@ -381,6 +381,14 @@ impl PreparedToolEvent {
                 if finish.ok && finish.mutates_files_meta {
                     let mut meta = serde_json::Map::with_capacity(1);
                     meta.insert("filediff".to_owned(), Value::Object(serde_json::Map::new()));
+                    // Reuse the worker's compact facts. Never hydrate the patch or tool output.
+                    let summary = finish.prepared.summary();
+                    let files = summary.files().iter().take(64).filter(|f| f.file.len() <= 1024)
+                        .map(|f| serde_json::json!({"file": &f.file, "additions": f.additions, "deletions": f.deletions}))
+                        .collect::<Vec<_>>();
+                    if !files.is_empty() {
+                        meta.insert("files".to_owned(), Value::Array(files));
+                    }
                     map.insert("metadata".to_owned(), Value::Object(meta));
                 }
             }

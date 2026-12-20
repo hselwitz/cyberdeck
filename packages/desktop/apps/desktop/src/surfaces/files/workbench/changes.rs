@@ -217,13 +217,17 @@ fn finish(
     undo: bool,
     tx: &mut Tx,
 ) {
+    let overlap = crate::shell::activity::editing(s, &file.dir, &file.path).is_some();
     let state = s.kernel.slots.get_mut(&WORK);
     let result = result.and_then(|edit| {
+        if overlap {
+            return Err(std::io::Error::other("An agent is editing this file. Retry when it finishes."));
+        }
         if state
             .documents
             .get(&file)
             .and_then(|d| d.edit.as_ref())
-            .is_some_and(|e| e.paused)
+            .is_some_and(|e| e.paused())
         {
             return Err(std::io::Error::other(
                 "Resolve paused edits in this file first.",
@@ -370,7 +374,7 @@ pub(super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
                 )
                 .child(chip(p, "deck-git-refresh", "Refresh", false).on_press(
                     |s: &mut App, tx: &mut Tx| {
-                        refresh(s);
+                        super::repo::refresh_changes(s, tx);
                         tx.instant()
                     },
                 ))

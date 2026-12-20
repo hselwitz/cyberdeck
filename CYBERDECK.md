@@ -1,49 +1,79 @@
-# Cyberdeck 0.6 · Git in the workbench
+# Cyberdeck 0.7.1 · Workspace Awareness
 
 Native Apple Silicon development build, based on [OpenCode v2.6.4](https://github.com/anomalyco/opencode/releases/tag/v2.6.4) at `a448ad5c1c124f63b3395a2099a9f19269282247`. See [architecture and extension points](cyberdeck/architecture.md).
 
 ## Project navigation
 
-At the top of the sidebar, click the project name or **Open project**. Select a local folder or choose **Add project**. Files, code search and the terminal work before you send a message. Opening or switching projects leaves session history unchanged. Unsent work appears under Drafts. The first send starts the conversation. Select the sidebar layout in Settings → Preferences if you use horizontal tabs.
+Click the project name or **Open project** in the window header. Select a local folder or choose **Add project**. Files, code search and the terminal work before you send a message. Opening or switching projects leaves session history unchanged. Unsent work appears under Drafts. The first send starts the conversation. Select the sidebar layout in Settings → Preferences if you use horizontal tabs.
 
 - **Layout** — Drag either divider to resize. Use the top-left sidebar button (⌘⇧B) or the top-right workbench button (⌘⇧R) to hide and reopen each pane.
-- **New task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use **Sessions** to resume previous conversations.
+- **Standalone task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use **Sessions** to resume previous conversations.
 - **Files** shows the workspace tree and Git change markers. Click a folder to expand it, click a file to preview, or double-click to keep it open. Click the folder heading to refresh. Press ⌘P for quick open. The local workspace remembers expanded folders and source scroll positions. An explicit search jump takes priority.
-- **Search** runs a case-insensitive literal search with macOS Git in the workspace directory. Press Return to search. Standard ignore rules apply. The first 100 matching lines are shown, with a 4 MiB output limit. Select a result to highlight the line. Searches do not call a model or attach files to a prompt.
-- **Sessions** returns to the conversation list. Click the compose icon beside Search sessions to start a new conversation. Cyberdeck remembers the Files or Sessions choice per project. Search text is temporary. Open **Terminal** with the icon next to the project name. Home, Automations and Settings are beside New task in the footer.
+- **Search** runs a case-insensitive literal search with macOS Git in the workspace directory. Press Return to search. Standard ignore rules apply. The first 100 matching lines are shown, with a 4 MiB output limit. Each match shows the filename, line number, parent folder and an excerpt. Select a result to highlight the line. Searches do not call a model or attach files to a prompt.
+- **Sessions** returns to the conversation list. Choose **New session** (⌘T) to start a conversation in the current project. Cyberdeck remembers the Files or Sessions choice per project. Search text is temporary. Open **Terminal** with the icon next to the project name. Home, Automations and Settings are beside Standalone task in the footer.
 
 ## Editing and review
 
-Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use **Open options** for an external editor. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
+Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. In Preview, the folder button opens the file tree. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
 
-Click **±** beside Terminal to open **Files Changed**, even before sending a prompt. **Diff** in a file tab opens the same review. Click **On demand** at the bottom to switch that checkout to **After agent runs**. This opens the review tab when the active session finishes. Both preferences let the agent continue without waiting for review.
+Click **Changes** beside Terminal to open **Files Changed**, even before sending a prompt. **View diff** in a file tab opens the same review. In a narrow pane this button reads **Diff**. Click **On demand** at the bottom to switch that checkout to **After agent runs**. This opens the review tab when the active session finishes. Both preferences let the agent continue without waiting for review.
 
 - Choose **Git changes** in the review source menu. The tree and diff include manual edits, agent edits and staged work. Switch between unified and split layouts with the controls above the diff.
 - Click the curved arrow to the left of a changed block to undo just that block immediately. **Redo** in the footer restores the last edit if the file still matches. **Done** clears that option. Restoring a deleted file does not offer Redo.
 - **Edit** opens the file on disk. **Refresh** reloads a stale review. **Revert file** asks before restoring all unstaged text in the selected file, including manual changes. Staged changes stay in the Git index. New files are never deleted by these controls.
 - Undo supports local tracked text files. Branch and conversation comparisons remain read-only. An edit that overlaps staged work or no longer matches the working tree must be reviewed in Git.
 
+### Working in the same file
+
+In **Files**, a pulsing teal dot marks a file an agent is editing. Amber indicates a pending request. Open the file and click the session name in the toolbar to go to the conversation. The Git marker stays visible alongside the dot.
+
+While an edit is pending or running, you can keep typing. Cyberdeck holds your changes in this window and pauses disk writes for that file. After the agent finishes, **Resume saving** checks that the file still matches your last saved version. If it changed, choose **Copy my text** to keep your version, then **Discard edits and reload** to read the file from disk. Reapply the parts you want to keep. Paused text is held in memory and will be lost on quit.
+
+These indicators use paths reported by edit, write and patch tools. A shell command or an external editor can change a file without reporting its target in advance. Cyberdeck checks the saved version before replacing a file.
+
 ## Git in the workbench
 
-Open **±** beside Terminal or **Changes** above a file in the right workbench. The branch name shows the current checkout. The arrows count commits ahead of and behind its last fetched upstream. **Fetch** updates the remote information.
+The branch name in the window header opens the branch picker for the current checkout. **Run session in** below a new prompt chooses the worktree for that session. Open **Changes** to see Git status in the workbench. The arrows count commits ahead of and behind its last fetched upstream. **Fetch** updates the remote information.
 
 - Click the branch name to search local and remote branches. Select a remote branch to track it locally. Type a new name and choose **Create & switch** to keep the current edits on a new branch. Switching to another existing branch requires a clean checkout.
 - Open **History** to browse commits in groups of 50. Click a commit to read its message, file summary and patch. A long patch preview shows its first 400 lines.
-- Choose **Commit…**. **This session** checks matching uncommitted blocks from completed tool edits and the session's built-in editor saves across the conversation. Expand a file to review or toggle individual blocks. **All changes** reveals other edits without checking them. Returning to **This session** removes outside selections. Before the first prompt, use **All changes** and select what to commit.
-- Leave the subject blank and choose **Auto commit** to generate it and commit locally. **Preview** generates an editable subject first. Both send selected paths and patch text (up to about 32 KB) to the selected model through the local service. Type your own message to skip generation. If generation fails, review the local suggestion and click **Commit** to proceed.
+- Choose **Review session edits** above the composer in an idle local Git session, or **Commit…** in the workbench when there are changes. **This session** checks matching uncommitted blocks from completed tool edits and the session's built-in editor saves across the conversation. Expand a file to review or toggle individual blocks. **All changes** reveals other edits without checking them. Returning to **This session** removes outside selections. Before the first prompt or when session history is unavailable, **All changes** opens with nothing checked.
+- Check the block and file counts, then choose **Prepare commit…**. Type a message and choose **Commit locally**, or select **Generate message** to review and edit a suggestion first. Changing the selection clears an unedited suggestion. **Back** keeps the selection and message. With an empty subject, **Auto commit** generates a message and commits locally in one step. Both generation options send selected paths and patch text (up to about 32 KB) to the selected model through the local service. Type your own message to skip generation. If generation fails, review the local suggestion and click **Commit locally** to proceed.
 - **Pull** allows a fast-forward on a clean checkout. **Push…** checks the remote and shows the branch's outgoing commits from every session. Open any commit to inspect it. **Push commits** confirms the operation. For a new branch, **Publish…** previews the destination and commits new to that remote. Publishing prefers origin, otherwise the sole remote.
 
 Cyberdeck leaves unrelated staged changes in place. Overlapping staged edits can block a commit. Shell edits, missing or incomplete tool records, and edits that cannot be matched exactly may need manual selection. Check **All changes** for excluded work. After changing files elsewhere, use **Refresh** to recalculate the selection. Use Terminal or the agent for conflicts, binary files, symlinks, mode changes, or large diffs beyond the 8 MiB read limit.
 
+## Live activity
+
+Open **Activity** at the bottom of the sidebar or press ⌘⇧I. With the sidebar hidden, use the pulse icon in the window header. Select a row to open its workspace and conversation. Use ↑ and ↓ to move, Return to open, and Escape to return to what you were doing.
+
+**Needs you** puts pending approvals and questions first. The count includes these waiting sessions. **Working** shows the current action and elapsed time when available. A session with several subagents counts once. **Recent** keeps up to eight results from the past 24 hours on the connected service.
+
+In **Sessions**, amber means input is needed and a pulsing teal dot means work is in progress. An unread success is green, a failure is red and an interrupted run is muted. Viewing the result clears its unread marker. A quiet row has no activity indicator. When a standalone task is open, the sidebar and session search show standalone tasks together.
+
+The current action can name a file, test run, build, Git inspection or code search. After a successful run, Activity and the area above the prompt can show the files changed and counts of successful tools. In a local Git checkout, **View changes** opens the current Git diff at the first reported file. The diff includes other work in the checkout. **Review session edits** still opens the existing commit selection workflow.
+
+Summary details are available for recent runs observed in this window. They clear on restart. A run without reported tool activity has no extra summary.
+
+### macOS notifications
+
+Open **Settings → Notifications** to choose alerts for completions, failures, permission requests and questions. These apply when Cyberdeck is in the background. Enable **Background sessions** to also receive the selected alerts while working elsewhere in Cyberdeck. The session you are viewing and its subagents stay quiet. Click a notification to open the conversation.
+
+Disable **Message previews** to hide response text, error details and request choices. The project and session name can still appear. If alerts are silent, check Cyberdeck in macOS **System Settings → Notifications** and check Focus.
+
 ## Graphite workspace
 
-Inside a project the sidebar and session search show only that project’s sessions. Use Home or Command-O to switch across projects and general tasks. Use the sidebar toggle for focus or switch back to tabs in Settings → Preferences. A new session shows the current folder, Git branch when available, and configured provider. The project shortcuts appear when there is room. Use Open file or Terminal in the sidebar. The top-right panel toggle opens the inspector. Choose Review for real changes, context for usage, or a tool row to expand its details.
+Open **Home** to search sessions across projects. Pick a project on the left to filter the list, or **All projects** to clear the filter. With the sidebar collapsed, the project list moves into Home or into the search field on smaller screens. Inside a workspace, the sidebar and session search stay scoped to the project. Command-O searches projects and sessions.
 
-Graphite is the default dark theme. Settings → Appearance retains alternative palettes and custom fonts. SF Pro is the default interface typeface on macOS. JetBrains Mono is bundled for code, with its SIL license in the app resources. Set Terminal Font to JetBrains Mono for the same face in the terminal. The upstream wordmark interaction is accessible with `open ~/Applications/Cyberdeck.app --args --upstream-wordmark` after quitting.
+The default sidebar layout keeps the project, checkout, **Changes** and Terminal in the window header when you hide either pane. A local draft also offers **Open file**, **Find in files** and **Terminal** when there is room. The top-right toggle reopens the workbench. Horizontal tabs remain available under Settings → Preferences.
+
+The session title shows the current run state. Click **Context** above the prompt for the token breakdown. The meter includes cost when the provider reports spend. For supported subscription providers, the rings in the sidebar show the amount used. Click them for reset times.
+
+Graphite starts in dark mode. Use Settings → Appearance to switch to light mode, choose another palette or customize fonts. SF Pro is the default interface typeface on macOS. JetBrains Mono is bundled for code, with its SIL license in the app resources. Set Terminal Font to JetBrains Mono for the same face in the terminal. The upstream wordmark interaction is accessible with `open ~/Applications/Cyberdeck.app --args --upstream-wordmark` after quitting.
 
 ## Launch and develop
 
-Open Cyberdeck in your Applications folder or run `open ~/Applications/Cyberdeck.app`. In a new session, click the project name below the prompt and choose **Add project**. Check the path, branch, agent and model before sending. The app may create a Default Project on first launch. Command-O searches known projects and sessions.
+Open Cyberdeck in your Applications folder or run `open ~/Applications/Cyberdeck.app`. In a new session, click the project name in the header and choose **Add project**. Check the path, branch, agent and model before sending. The app may create a Default Project on first launch. Command-O searches known projects and sessions.
 
 Build from the repository root on an arm64 Mac with Xcode selected, Git, Node/npm and rustup. The first build needs network access for Cargo, Git dependencies, Zig/Ghostty, the provider catalog and Bun packages. This Mac already has the prerequisites. On another Mac install Rust via rustup with a minimal profile. The desktop toolchain file selects Rust 1.99.1. The script installs Bun 1.4.4 under the ignored .cyberdeck directory and uses both workspace lockfiles.
 
@@ -71,7 +101,7 @@ The bundle ID is `dev.cyberdeck.desktop`. The native application uses `~/Library
 
 The global configuration is `~/.config/cyberdeck/opencode/opencode.json`. Project-level OpenCode files and plugins remain compatible and can override global choices. Inspect project instructions and plugins before trusting new checkouts. The desktop model picker can remember a selection independently of the configured model.
 
-The verified user configuration references a mode-600 file at `~/.config/cyberdeck/openrouter.key`. Rotate that copy to change the active credential. Never commit a key. A new installation can instead connect an existing provider from the app. The following is an optional example for the private global configuration.
+Connect a provider from the app or use the private global configuration. This optional OpenRouter example reads a key from a file accessible only to your account. Never commit a key.
 
 ```json
 {
@@ -116,7 +146,7 @@ git -C "$demo" -c user.name=Cyberdeck -c user.email=test@example.org commit -qm 
 echo "$demo"
 ```
 
-Before sending anything, open **Files** and select `double.mjs`. Search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Drag both dividers and hide and reopen each pane. Check that the document stays open. Select **New task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
+Before sending anything, open **Files** and select `double.mjs`. Search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Drag both dividers and hide and reopen each pane. Check that the document stays open. Select **Standalone task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
 
 Choose **Edit**, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Toggle **After agent runs** for this fixture and confirm that other projects retain their own preference.
 
@@ -129,4 +159,18 @@ import assert from "node:assert/strict"
 for (const n of [0,-3,7,1.5]) assert.equal(double(n), 2*n)')
 ```
 
-Quit and relaunch. Check that the session and tool results return. On this Mac the installed app completed both read and edit with GPT-5 Mini through OpenRouter, passed the four checks, restored the session and opened the Cyberdeck branch. Other providers and platforms were not exercised.
+Quit and relaunch. Check that the session and tool results return.
+
+### Background activity
+
+With two disposable projects and a standalone task, run a short command in one project, leave a permission request open in the other and ask the task to use the question tool. Keep the first project’s editor or terminal focused. Both requests should appear above the command in Activity. Each sidebar and session search should still show only its own conversations.
+
+Hide the sidebar and open Activity from the header. Press Escape and check that focus returns to the same pane. Reopen it, select a request with the arrow keys, then press Return. Answer the request and watch the live count change. A question from a linked child should appear once under its parent.
+
+Let one run finish in the background. Open its result and check that the green dot clears. Stop a second run and check for **Stopped** in Activity. A failed execution should have a separate red **Failed** label. Check again after relaunching.
+
+### Workspace awareness
+
+In a disposable checkout that asks before edits, leave a file in **Edit** and start an agent edit of the same file in a second session. Check the explorer dot and toolbar. Type a line while approval is pending and verify it stays off disk. Deny the edit and choose **Resume saving**. Repeat with approval, verify both versions, then copy your text and reload. Follow **View changes** to the file in Git review.
+
+Enable **Background sessions** and switch to another workspace. Check the selected alerts for a question, permission, completion and failure. Verify that focus stays in the current workspace until you open an alert. Restore the original notification preferences.

@@ -1,9 +1,8 @@
 //! Where the window's own controls sit over the shell (`Cx::chrome_insets`), per tab layout
 //! (`titlebar.tsx`, `shell.tsx`). Top tabs keep a titlebar row everywhere: Desktop's 44pt on
 //! Windows with the caption buttons at its end, 36pt elsewhere with the traffic lights at its
-//! start. Side tabs and the inbox keep the row on Windows only, with the sidebar toggle in it;
-//! elsewhere the traffic lights share the sidebar's header line. Below a Windows row the shell
-//! sits 1pt down, elsewhere 8pt.
+//! start. On macOS the vertical layout shares a project bar with the traffic lights.
+//! The shell starts one point below that bar.
 //!
 //! Linux takes Windows' row where the window has no frame but Rune's (a Wayland compositor that
 //! draws none, GNOME's: `Cx::chrome_insets` then has a height): the window's controls sit in the
@@ -28,6 +27,7 @@ const WINDOWS: bool = cfg!(target_os = "windows");
 /// Top tabs' row off Windows (`titlebarHeight`): 36pt, its 28pt controls 8pt down.
 const TOP_ROW_H: f32 = 36.0;
 const TOP_ROW_PAD: f32 = 8.0;
+const WORKSPACE_H: f32 = 36.0;
 
 /// The shell's inset above the sidebar and panels (`--shell-top-inset`).
 const TOP_INSET: f32 = 8.0;
@@ -79,14 +79,12 @@ pub(crate) fn titlebar_height(zoom: f32) -> f32 {
 
 /// The titlebar macOS declares for `layout` at `zoom` (`titlebar.tsx`): top tabs' 36pt band
 /// with the traffic lights at its start, 14pt in and centred on its controls; at the window's
-/// top edge, `(14, 14)`, while a narrow window keeps the row along its foot (`bottom`); or the
-/// sidebar header's 48pt line, the buttons centred 27pt in and 32pt down at every zoom, as the
-/// sidebar's icons are (`macVerticalTrafficLights`).
+/// top edge, `(14, 14)`, while a narrow window keeps the row along its foot (`bottom`). The vertical layout centres the lights in the project bar.
 pub(crate) fn mac_titlebar(layout: TabLayout, zoom: f32, bottom: bool) -> Titlebar {
     match layout {
         TabLayout::Horizontal if bottom => Titlebar::new((TOP_ROW_H * zoom).round()).traffic_lights(14.0, 14.0),
         TabLayout::Horizontal => Titlebar::new((TOP_ROW_H * zoom).round()).traffic_lights(14.0, (22.0 * zoom - 7.0).round()),
-        TabLayout::Vertical => Titlebar::new(TITLEBAR_H).traffic_lights((27.0 * zoom - 7.0).round(), (32.0 * zoom - 7.0).round()),
+        TabLayout::Vertical => Titlebar::new((WORKSPACE_H * zoom).round()).traffic_lights(14.0, (WORKSPACE_H * zoom / 2.0 - 7.0).round()),
     }
 }
 
@@ -128,6 +126,7 @@ pub(crate) fn set_chrome(insets: ChromeInsets, zoom: f32, scale: f32, layout: Ta
         // `mobileTopClearance`: `max(8px, min(16px, env(safe-area-inset-top) * 1000))`).
         _ if layout == TabLayout::Horizontal && narrow && !bottom && notch => (TOP_ROW_H + 8.0, TOP_ROW_PAD + 8.0),
         _ if layout == TabLayout::Horizontal => (TOP_ROW_H, TOP_ROW_PAD),
+        _ if cfg!(target_os = "macos") && !narrow => (WORKSPACE_H, 0.0),
         _ if reserve_row => (TOP_ROW_H, TOP_ROW_PAD),
         _ => (0.0, 0.0),
     };
@@ -207,6 +206,10 @@ impl WindowChrome {
 
     pub fn sidebar_header(&self) -> bool {
         self.row_h == 0.0
+    }
+
+    pub fn workspace_header(&self) -> bool {
+        cfg!(target_os = "macos") && !self.narrow && self.layout == TabLayout::Vertical
     }
 
     /// The room a header at the panel's top-left keeps for the collapsed sidebar toggle,

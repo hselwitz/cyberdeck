@@ -483,10 +483,12 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
         .flatten()
         .filter(|_| more.drawn_view() == Some(crate::panels::panel_key(ctx.plugin, &spec_id).as_str()))
         .map(|n| &n.data);
+    let workbench = shared_file && ctx.tab.file.as_deref().is_some_and(|path|
+        crate::files::workbench::owns(app, ctx.session_id, path));
     let mut ph = std::hash::DefaultHasher::new();
     (ctx.session_id, directory, instance_opt, ctx.visible, placement, w_px, h_px).hash(&mut ph);
     if !ctx.mobile {
-        (ctx.pane.name(), compact).hash(&mut ph);
+        (ctx.pane.name(), compact, workbench).hash(&mut ph);
     }
     nested_data.is_some().hash(&mut ph);
     if let Some(nd) = nested_data {
@@ -511,6 +513,9 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
         if !ctx.mobile && let Data::Map(fields) = &mut data {
             fields.insert("pane".to_owned(), Data::String(ctx.pane.name().to_owned()));
             fields.insert("compact".to_owned(), Data::Bool(compact));
+            if workbench {
+                fields.insert("workbench".to_owned(), Data::Bool(true));
+            }
         }
         if let (Some(nd), Data::Map(fields)) = (nested_data, &mut data) {
             fields.insert("drawer".to_owned(), crate::plugin_host::services::json_to_data(nd));

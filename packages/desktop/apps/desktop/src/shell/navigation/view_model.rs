@@ -322,12 +322,21 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings, prev: Option<&L
     }
 
     match settings.group_by.effective(input.servers.len()) {
-        GroupBy::None => specs.push(Spec::sessions(
-            "main",
-            SectionKind::Main,
-            Some(SectionHeading::Status(StatusBucket::Idle)),
-            build_entries(body_sessions, &cmp_recent),
-        )),
+        GroupBy::None => {
+            let mut needs = Vec::new();
+            let mut working = Vec::new();
+            let mut recent = Vec::new();
+            for idx in body_sessions {
+                match status_of(idx, &input.sessions[idx]) {
+                    Status::Approval | Status::Question => needs.push(idx),
+                    Status::Working => working.push(idx),
+                    _ => recent.push(idx),
+                }
+            }
+            specs.push(Spec::sessions("attention", SectionKind::Group, Some(SectionHeading::Status(StatusBucket::NeedsYou)), build_entries(needs, &cmp_recent)));
+            specs.push(Spec::sessions("live", SectionKind::Group, Some(SectionHeading::Status(StatusBucket::Running)), build_entries(working, &cmp_started)));
+            specs.push(Spec::sessions("main", SectionKind::Main, Some(SectionHeading::Status(StatusBucket::Idle)), build_entries(recent, &cmp_recent)));
+        }
         GroupBy::Status => {
             // Unread: waiting on an approval or answer, failed, or finished and not looked at yet.
             let (mut needs, mut run, mut idle) = (Vec::new(), Vec::new(), Vec::new());

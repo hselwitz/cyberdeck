@@ -229,6 +229,7 @@ fn open_artifact_menu(
         Box::new(move |h: &mut dyn FilesHost, picked: Option<&str>, tx: &mut Tx| {
             tx.instant();
             match picked {
+                Some("copy-content") => on_copy_content(h, &sid, &at, tx),
                 Some("download") => {
                     let Some(text) = h
                         .files()
@@ -298,45 +299,7 @@ pub(super) fn artifact_toolbar<H: FilesHost + PopupHost + 'static>(
     const NAME: TextStyle = UI_MED;
     let name = opencode_kit::path::basename(path).to_owned();
     let dir = artifact_directory(root, path).map(str::to_owned);
-    let mode_label = if rendered {
-        opencode_i18n::t!("plugin.file.view.viewSource")
-    } else {
-        opencode_i18n::t!("plugin.file.view.viewPreview")
-    };
-    let mut actions = row().key("files-artifact-actions").gap(8.0).center_y();
-    if previewable {
-        let (sid, at) = (session_id.to_owned(), path.to_owned());
-        actions = actions.child(action::<H>(
-            p,
-            "files-render-btn",
-            if rendered { &ic::OUTLINE_CODE_BRACKETS } else { &ic::OUTLINE_EYE },
-            mode_label,
-            move |s: &mut H, tx: &mut Tx| markdown::toggle_rendered(s, &sid, &at, tx),
-        ));
-    }
-    if source {
-        let (sid, at) = (session_id.to_owned(), path.to_owned());
-        actions = actions.child(action::<H>(
-            p,
-            "files-copy-content",
-            &ic::OUTLINE_COPY,
-            opencode_i18n::t!("plugin.file.view.copyContent"),
-            move |s: &mut H, tx: &mut Tx| on_copy_content(s, &sid, &at, tx),
-        ));
-    }
-    let (sid, at, menu_name) = (session_id.to_owned(), path.to_owned(), name.clone());
-    actions = actions.child(
-        menu_action::<H>(
-            p,
-            "files-artifact-menu",
-            &ic::OUTLINE_DOTS,
-            opencode_i18n::t!("plugin.file.view.actions"),
-            move |s: &mut H, tx: &mut Tx| {
-                open_artifact_menu(s, &sid, &at, &menu_name, source, previewable, rendered, tx);
-            },
-        )
-        .fill(if menu_open { p.pressed } else { Color::TRANSPARENT }),
-    );
+    let actions = artifact_actions::<H>(p, session_id, path, rendered, previewable, source, menu_open, false);
     let trailing = row()
         .key("files-artifact-trailing")
         .gap(12.0)
@@ -392,12 +355,66 @@ fn open_in_apps_menu(host: &dyn FilesHost) -> Menu {
         .items(apps)
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(super) fn artifact_actions<H: FilesHost + PopupHost + 'static>(
+    p: &Pal,
+    session_id: &str,
+    path: &str,
+    rendered: bool,
+    previewable: bool,
+    source: bool,
+    menu_open: bool,
+    compact: bool,
+) -> El {
+    let mode_label = if rendered {
+        opencode_i18n::t!("plugin.file.view.viewSource")
+    } else {
+        opencode_i18n::t!("plugin.file.view.viewPreview")
+    };
+    let mut actions = row().key("files-artifact-actions").gap(if compact { 2.0 } else { 8.0 }).center_y();
+    if previewable && !compact {
+        let (sid, at) = (session_id.to_owned(), path.to_owned());
+        actions = actions.child(action::<H>(
+            p,
+            "files-render-btn",
+            if rendered { &ic::OUTLINE_CODE_BRACKETS } else { &ic::OUTLINE_EYE },
+            mode_label,
+            move |s: &mut H, tx: &mut Tx| markdown::toggle_rendered(s, &sid, &at, tx),
+        ));
+    }
+    if source && !compact {
+        let (sid, at) = (session_id.to_owned(), path.to_owned());
+        actions = actions.child(action::<H>(
+            p,
+            "files-copy-content",
+            &ic::OUTLINE_COPY,
+            opencode_i18n::t!("plugin.file.view.copyContent"),
+            move |s: &mut H, tx: &mut Tx| on_copy_content(s, &sid, &at, tx),
+        ));
+    }
+    let (sid, at, menu_name) = (session_id.to_owned(), path.to_owned(), opencode_kit::path::basename(path).to_owned());
+    actions = actions.child(
+        menu_action::<H>(
+            p,
+            "files-artifact-menu",
+            &ic::OUTLINE_DOTS,
+            opencode_i18n::t!("plugin.file.view.actions"),
+            move |s: &mut H, tx: &mut Tx| {
+                open_artifact_menu(s, &sid, &at, &menu_name, source, previewable, rendered, tx);
+            },
+        )
+        .fill(if menu_open { p.pressed } else { Color::TRANSPARENT }),
+    );
+    actions
+}
+
 /// The `...` menu's rows.
 fn artifact_menu(host: &dyn FilesHost, path: &str, source: bool, previewable: bool, rendered: bool) -> Menu {
     let mut menu = Menu::new(opencode_i18n::t!("plugin.file.view.actions"))
         .min_width(160.0)
         .align(Align::End);
     if source {
+        menu = menu.item(Item::new("copy-content", opencode_i18n::t!("plugin.file.view.copyContent")));
         menu = menu.item(Item::new("download", opencode_i18n::t!("plugin.file.view.download")));
     }
     if previewable {

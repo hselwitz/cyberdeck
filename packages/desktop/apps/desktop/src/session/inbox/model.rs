@@ -354,9 +354,19 @@ fn prune_stale_asked(s: &mut App) {
 pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     // Every poll comes here: the inbox is written only when an answered request leaves it.
     prune_stale_asked(s);
-    // The new-session page names its folder's branch (`NewSessionBranch`); an explicit draft on
-    // screen always loads its branch, while passive Home/Inbox rows stay on `observe`.
-    let draft_dir = matches!(*s.route, crate::Route::Draft(_)).then(|| s.draft_branch_dir().to_owned());
+    // A restored local session needs the same active checkout lookup as a draft,
+    // even when no history rows are visible. Passive rows stay on `observe`.
+    let active_dir = if matches!(*s.route, crate::Route::Draft(_)) {
+        Some(s.draft_branch_dir())
+    } else {
+        s.active_session_id().and_then(|_| crate::files::workbench::local(s))
+            .filter(|dir| !opencode_kit::path::is_scratch(dir))
+    };
+    let active = active_dir.is_some();
+    let requested = active_dir.filter(|dir| {
+        let branches = rune::Tracked::untracked(&s.sidebar_inbox.branches);
+        branches.needs_draft(crate::servers::runtime::active(s), Some(dir))
+    }).map(str::to_owned);
     // Home row under the pointer (`hovered`) and Alt-held locations (`alt-hold.ts`) load branches too.
     let (hovered, revealed) = if s.route == crate::Route::Home {
         let hs = s.kernel.slots.get(&crate::home_search::HOME_SEARCH);
@@ -370,29 +380,28 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     };
     let nav_dirs = crate::shell::navigation::source::branch_dirs(s);
     let archived = needs_archived(s) && load_archived(s, now, tx);
-    if draft_dir.is_none() && hovered.is_none() && revealed.is_empty() && nav_dirs.is_empty() { return archived; }
-    archived | sync_branches(s, draft_dir, hovered.into_iter().chain(revealed).chain(nav_dirs), now, tx)
+    if !active && hovered.is_none() && revealed.is_empty() && nav_dirs.is_empty() { return archived; }
+    archived | sync_branches(s, requested, hovered.into_iter().chain(revealed).chain(nav_dirs), now, tx)
 }
 
 /// Read-only guard around `s.sidebar_inbox.branches` so idle polls never take `DerefMut` on
 /// `s.sidebar_inbox` (which would invalidate the sidebar region every frame).
 fn sync_branches(
     s: &mut App,
-    draft_dir: Option<String>,
+    requested: Option<String>,
     observe_dirs: impl IntoIterator<Item = String>,
     now: f64,
     tx: &mut Tx,
 ) -> bool {
-    let (needs_draft, to_observe, needs_poll) = {
+    let (to_observe, needs_poll) = {
         let (server, branches) = (crate::servers::runtime::active(s), rune::Tracked::untracked(&s.sidebar_inbox.branches));
-        let needs_draft = branches.needs_draft(server, draft_dir.as_deref());
         let to_observe: Vec<_> = observe_dirs.into_iter().filter(|dir| branches.needs_observe(server, dir)).collect();
-        let needs_poll = needs_draft || !to_observe.is_empty() || !branches.is_quiet(server, &s.source, now);
-        (needs_draft, to_observe, needs_poll)
+        let needs_poll = requested.is_some() || !to_observe.is_empty() || !branches.is_quiet(server, &s.source, now);
+        (to_observe, needs_poll)
     };
     if !needs_poll { return false; }
     let server = crate::servers::runtime::active(s).clone();
-    if needs_draft { s.sidebar_inbox.branches.enqueue_draft(&server, draft_dir); }
+    if requested.is_some() { s.sidebar_inbox.branches.enqueue_draft(&server, requested); }
     if !to_observe.is_empty() { s.sidebar_inbox.branches.observe(&server, to_observe); }
     let waker = (*s.waker).clone();
     s.sidebar_inbox.branches.poll(&server, &s.source, waker.as_ref(), now, tx)

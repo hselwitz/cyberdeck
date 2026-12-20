@@ -434,6 +434,7 @@ impl Feature<App> for NewNavigationFeature {
     }
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
+        crate::shell::activity::register(builder);
         builder.register_slot(&NEW_NAV);
         builder.register_slot(&pin_drag::PIN_DRAG);
         builder.register_slot(&pin_drag::PIN_LIVE);
