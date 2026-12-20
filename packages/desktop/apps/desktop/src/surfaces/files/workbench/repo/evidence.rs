@@ -11,7 +11,11 @@ use opencode_kit::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, io::Result, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Result,
+    path::Path,
+};
 
 type Hash = [u8; 16];
 fn hash(value: &str) -> Hash {
@@ -124,21 +128,67 @@ pub(super) struct Pick {
     pub file: Change,
     pub origins: Vec<Origin>,
     pub checked: Vec<bool>,
-    pub expanded: bool,
+    ids: Vec<Hash>,
 }
 impl Pick {
-    pub fn selected(&self) -> Option<Change> {
-        if !self.checked.contains(&true) {
+    pub fn counts(&self, scope: &Scope) -> (usize, usize) {
+        if self.file.unsupported {
+            return (0, 0);
+        }
+        self.checked
+            .iter()
+            .zip(&self.origins)
+            .filter(|(_, origin)| scope.includes(**origin))
+            .fold((0, 0), |(n, total), (checked, _)| {
+                (n + usize::from(*checked), total + 1)
+            })
+    }
+
+    pub fn selected(&self, scope: &Scope) -> Option<Change> {
+        if self.counts(scope).0 == 0 {
             return None;
         }
         let mut file = self.file.clone();
         file.parts = file
             .parts
             .into_iter()
-            .zip(&self.checked)
-            .filter_map(|(p, yes)| yes.then_some(p))
+            .zip(self.checked.iter().zip(&self.origins))
+            .filter_map(|(p, (yes, origin))| (*yes && scope.includes(*origin)).then_some(p))
             .collect();
         Some(file)
+    }
+}
+
+// Keep only the checked identities when leaving a session. An empty set
+// records a deliberate "clear all", distinct from a first review.
+pub(super) struct Checks(HashSet<(Hash, bool)>);
+
+impl Checks {
+    pub(super) fn capture(files: &[Pick], scope: &Scope) -> Self {
+        Self(
+            files
+                .iter()
+                .flat_map(|pick| {
+                    pick.ids.iter().enumerate().filter_map(move |(i, id)| {
+                        pick.checked[i].then_some((*id, scope.includes(pick.origins[i])))
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    // Reconcile a live refresh and a resumed review identically. A previously
+    // hidden check must never turn into a visible one on an attribution change.
+    pub(super) fn restore(mut self, files: &mut [Pick], scope: &Scope) -> bool {
+        for pick in files {
+            for (i, yes) in pick.checked.iter_mut().enumerate() {
+                *yes = !pick.file.unsupported
+                    && self
+                        .0
+                        .remove(&(pick.ids[i], scope.includes(pick.origins[i])));
+            }
+        }
+        !self.0.is_empty()
     }
 }
 
@@ -288,19 +338,20 @@ impl History<'_> {
     }
 }
 
+pub(super) enum Matches {
+    Available(Vec<Pick>),
+    Unavailable(Vec<Pick>),
+}
+
 pub(super) async fn collect(
     server: &Server,
     session: &str,
     dir: &str,
     changes: Vec<Change>,
-) -> Result<(Scope, Vec<Pick>)> {
+) -> Result<Matches> {
     let mut all = HashMap::new();
-    let mut scope = if session.starts_with('/') {
-        Scope::All
-    } else {
-        Scope::Session
-    };
-    if scope == Scope::Session && !changes.is_empty() {
+    let mut available = true;
+    if !session.starts_with('/') && !changes.is_empty() {
         for file in &changes {
             let mut saves = saved(&key(session, dir, &file.path));
             let history = match file.parts.as_slice() {
@@ -323,7 +374,7 @@ pub(super) async fn collect(
             let Ok((page, _)) = server.read_message_page(&url, true, false).await else {
                 // Partial history cannot establish attribution. Offer the full patch for manual review.
                 all.clear();
-                scope = Scope::HistoryUnavailable;
+                available = false;
                 break;
             };
             // The API pages backwards, but the desktop decoder sorts each page
@@ -379,7 +430,7 @@ pub(super) async fn collect(
                         if let Some(patch) = item["patch"].as_str() {
                             let Ok(parts) = blocks(patch) else {
                                 all.clear();
-                                scope = Scope::HistoryUnavailable;
+                                available = false;
                                 break 'pages;
                             };
                             let time = tool.payload.summary().ran().unwrap_or(step.created);
@@ -413,23 +464,43 @@ pub(super) async fn collect(
         })
         .collect();
     drop(all);
-    let mut files: Vec<Pick> = changes
+    let files = changes
         .into_iter()
         .zip(origins)
         .map(|(file, origins)| {
             let checked = origins.iter().map(|o| *o == Origin::Session).collect();
+            // Compute identities off the UI thread. Use the HEAD position:
+            // an unrelated insertion can shift the working-tree line.
+            let prefix = Sha256::new()
+                .chain_update(&file.before)
+                .chain_update(&file.after)
+                .chain_update(&file.path)
+                .chain_update([0]);
+            let ids = file
+                .parts
+                .iter()
+                .map(|part| {
+                    let hash = prefix
+                        .clone()
+                        .chain_update(part.start.to_le_bytes())
+                        .chain_update(part.old.len().to_le_bytes())
+                        .chain_update(&part.old)
+                        .chain_update(&part.new)
+                        .finalize();
+                    hash[..16].try_into().unwrap()
+                })
+                .collect();
             Pick {
                 file,
                 origins,
                 checked,
-                expanded: false,
+                ids,
             }
         })
         .collect();
-    if let Some(first) = files.iter_mut().find(|pick| {
-        !pick.file.unsupported && pick.origins.iter().any(|origin| scope.includes(*origin))
-    }) {
-        first.expanded = true;
-    }
-    Ok((scope, files))
+    Ok(if available {
+        Matches::Available(files)
+    } else {
+        Matches::Unavailable(files)
+    })
 }

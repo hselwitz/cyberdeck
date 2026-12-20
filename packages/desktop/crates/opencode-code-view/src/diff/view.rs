@@ -48,6 +48,7 @@ pub fn default_file_header(p: &Pal, path: &str, status: FileStatus, adds: usize,
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border).border_layout().child(title).child(counts)
 }
 
+type HeaderAction<S> = Rc<dyn Fn(&S, usize, El) -> El>;
 type RowAction<S> = Rc<dyn Fn(&S, DiffRowMeta, El) -> El>;
 
 #[allow(clippy::type_complexity)]
@@ -60,13 +61,20 @@ pub struct DiffViewer<S> {
     overview: bool,
     on_fetch_text: Option<Rc<dyn Fn(&mut S, usize)>>,
     file_counts: Option<FileCounts<S>>,
+    header_action: Option<HeaderAction<S>>,
     action: Option<RowAction<S>>,
     notes: Option<Rc<dyn LineNotes<S>>>,
 }
 
 impl<S: 'static> DiffViewer<S> {
     pub fn new(key: impl Into<String>, get: impl Fn(&S) -> &DiffDocState + 'static, get_mut: impl Fn(&mut S) -> &mut DiffDocState + 'static) -> Self {
-        Self { key: key.into(), get: Rc::new(get), get_mut: Rc::new(get_mut), sticky_headers: true, whole: false, overview: false, on_fetch_text: None, file_counts: None, action: None, notes: None }
+        Self { key: key.into(), get: Rc::new(get), get_mut: Rc::new(get_mut), sticky_headers: true, whole: false, overview: false, on_fetch_text: None, file_counts: None, header_action: None, action: None, notes: None }
+    }
+
+    /// Decorate the scrolling and sticky copies of a file header identically.
+    pub fn header_action(mut self, action: impl Fn(&S, usize, El) -> El + 'static) -> Self {
+        self.header_action = Some(Rc::new(action));
+        self
     }
 
     pub fn row_action(mut self, action: impl Fn(&S, DiffRowMeta, El) -> El + 'static) -> Self {
@@ -97,7 +105,7 @@ impl<S: 'static> DiffViewer<S> {
             .header_height(if hide_hdr { 0.0 } else { HEADER_H })
             .scroll_bar_styled(crate::scroll_bar(p))
             .marks(move |s: &S, f, at| (mg)(s).find_marks(f, at));
-        if !hide_hdr { dv = bind_file_header(dv, *p, get.clone(), get_mut.clone(), self.file_counts); }
+        if !hide_hdr { dv = bind_file_header(dv, *p, get.clone(), get_mut.clone(), self.file_counts, self.header_action); }
         if let Some(cb) = self.on_fetch_text { dv = dv.on_fetch_text(move |s: &mut S, f, _| cb(s, f)); }
         if show_overview {
             let vp = st.overview.viewport_handle();
@@ -167,7 +175,7 @@ impl<S: 'static> DiffViewer<S> {
     }
 }
 
-fn bind_file_header<S: 'static>(dv: DiffView<S>, pal: Pal, get: Get<S>, get_mut: GetMut<S>, file_counts: Option<FileCounts<S>>) -> DiffView<S> {
+fn bind_file_header<S: 'static>(dv: DiffView<S>, pal: Pal, get: Get<S>, get_mut: GetMut<S>, file_counts: Option<FileCounts<S>>, action: Option<HeaderAction<S>>) -> DiffView<S> {
     dv.file_header(move |s: &S, f, collapsed| {
         let Some(file) = (get)(s).files().get(f) else { return el() };
         let (pm, pg) = (get_mut.clone(), get.clone());
@@ -175,7 +183,7 @@ fn bind_file_header<S: 'static>(dv: DiffView<S>, pal: Pal, get: Get<S>, get_mut:
         let (adds, dels) = file_counts
             .as_ref()
             .map_or_else(|| (file.additions(), file.deletions()), |counts| counts(s, f, file));
-        default_file_header(&pal, file.path(), file.status, adds, dels)
+        let header = default_file_header(&pal, file.path(), file.status, adds, dels)
             .role("button").label(lbl).expanded(!collapsed)
             .on_press(move |s: &mut S, tx: &mut Tx| {
                 tx.instant();
@@ -185,7 +193,8 @@ fn bind_file_header<S: 'static>(dv: DiffView<S>, pal: Pal, get: Get<S>, get_mut:
                 if doc.find_open() { doc.refind(); }
                 if sticky { doc.state.scroll_to_file(f, tx); }
             })
-            .drag_out(move |s: &S| (pg)(s).files().get(f).and_then(patch_drag))
+            .drag_out(move |s: &S| (pg)(s).files().get(f).and_then(patch_drag));
+        if let Some(action) = &action { action(s, f, header) } else { header }
     })
 }
 

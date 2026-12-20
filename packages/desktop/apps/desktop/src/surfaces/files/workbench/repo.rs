@@ -2,17 +2,20 @@
 //! checkout, but never share their commit selection or generated message.
 mod driver;
 mod evidence;
+mod filter;
 mod selection;
 mod view;
 
 use super::{App, El, Pal, TextEdit, Tx, WORK, local, refresh};
 use crate::pickers::PickerHost;
+use crate::review::SessionReview;
 use driver::{Branch, Entry, Push, Status, fail};
 use evidence::{Origin, Pick};
+pub(crate) use filter::{filtered, filtered_mut, request_text};
 use opencode_kit::{client::Server, model::ModelRef};
 use rune::time::Instant;
 use selection::Change;
-use std::{io::Result, sync::Arc, time::Duration};
+use std::{collections::HashMap, io::Result, sync::Arc, time::Duration};
 
 #[derive(Default)]
 pub(super) struct Repository {
@@ -21,11 +24,18 @@ pub(super) struct Repository {
     status: Option<Status>,
     phase: Phase,
     page: Page,
+    selection: Selection,
+    saved: HashMap<(String, String), SavedReview>,
+    focus: Option<String>,
     query: TextEdit,
     message: TextEdit,
     source: Subject,
     error: Option<String>,
-    checked_at: Option<Instant>,
+}
+
+struct SavedReview {
+    session_only: bool,
+    checks: Option<evidence::Checks>,
 }
 
 #[derive(Default)]
@@ -39,7 +49,9 @@ enum Subject {
 enum Phase {
     #[default]
     Ready,
+    Checked(Instant, Option<u64>),
     Refreshing(u64),
+    Matching(u64),
     Running(u64, &'static str),
 }
 
@@ -52,12 +64,6 @@ enum Page {
         offset: usize,
         entries: Vec<Entry>,
     },
-    Compose {
-        scope: Scope,
-        files: Vec<Pick>,
-        stage: Stage,
-        stale: bool,
-    },
     Outgoing(Arc<Push>, usize),
     Detail {
         entry: Entry,
@@ -65,16 +71,27 @@ enum Page {
         previous: Box<Page>,
     },
 }
-#[derive(Clone, Copy, PartialEq)]
+
+#[derive(Default)]
+enum Selection {
+    #[default]
+    Pending,
+    Ready {
+        scope: Scope,
+        files: Vec<Pick>,
+        stage: Stage,
+    },
+}
+
 enum Scope {
-    Session,
+    Session(Box<SessionReview>),
     All,
     HistoryUnavailable,
 }
 
 impl Scope {
-    fn includes(self, origin: Origin) -> bool {
-        self != Self::Session || origin == Origin::Session
+    fn includes(&self, origin: Origin) -> bool {
+        !matches!(self, Self::Session(_)) || origin == Origin::Session
     }
 }
 
@@ -95,7 +112,7 @@ enum Action {
     Pull,
     Preview,
     Send(Arc<Push>),
-    Compose,
+    Match,
     Generate(bool),
     Commit,
 }
@@ -103,6 +120,7 @@ enum Action {
 enum Response {
     Status,
     Page(Page),
+    Matched(evidence::Matches),
     Detail(Entry, String),
     Message(String, bool),
     Suggestion(String),
@@ -110,9 +128,32 @@ enum Response {
 }
 
 impl Repository {
+    // Only carry choices between visits. The old diff, command state and
+    // commit actions must not be usable before the new Git scan finishes.
+    fn leave(&mut self) {
+        let old = std::mem::take(self);
+        self.saved = old.saved;
+        if !old.session.starts_with('/')
+            && let Selection::Ready { scope, files, .. } = old.selection
+        {
+            self.saved.insert(
+                (old.session, old.dir),
+                SavedReview {
+                    session_only: matches!(scope, Scope::Session(_)),
+                    checks: (!files.is_empty()).then(|| evidence::Checks::capture(&files, &scope)),
+                },
+            );
+        }
+    }
+
     fn selection_changed(&mut self) {
-        if let Page::Compose { stage, files, .. } = &mut self.page
-            && !files.iter().any(|pick| pick.checked.contains(&true))
+        if let Selection::Ready {
+            stage,
+            files,
+            scope,
+        } = &mut self.selection
+            && *stage == Stage::Message
+            && !files.iter().any(|pick| pick.counts(scope).0 > 0)
         {
             *stage = Stage::Review;
         }
@@ -122,26 +163,27 @@ impl Repository {
         }
     }
     fn selected(&self) -> Vec<Change> {
-        if let Page::Compose { files, .. } = &self.page {
-            return files.iter().filter_map(Pick::selected).collect();
+        if let Selection::Ready { files, scope, .. } = &self.selection {
+            return files
+                .iter()
+                .filter_map(|pick| pick.selected(scope))
+                .collect();
         }
         Vec::new()
     }
 
-    fn finish(&mut self, result: Result<Response>) -> bool {
-        self.phase = Phase::Ready;
-        self.checked_at = Some(Instant::now());
+    fn finish(&mut self, result: Result<Response>, revision: Option<u64>) -> bool {
+        self.phase = Phase::Checked(Instant::now(), revision);
         match result {
             Ok(Response::Status) => {}
+            Ok(Response::Matched(matches)) => {
+                if matches!(self.selection, Selection::Pending) {
+                    self.error = None;
+                }
+                self.apply_matches(matches);
+            }
             Ok(Response::Page(next)) => {
                 self.query = TextEdit::new("");
-                if matches!(self.page, Page::Compose { .. }) && matches!(next, Page::Compose { .. })
-                {
-                    self.selection_changed();
-                } else {
-                    self.message = TextEdit::new("");
-                    self.source = Subject::Manual;
-                }
                 self.page = next;
             }
             Ok(Response::Detail(entry, body)) => {
@@ -153,6 +195,7 @@ impl Repository {
             }
             Ok(Response::Done(_)) => {
                 self.page = Page::Review;
+                self.selection = Selection::Pending;
                 self.message = TextEdit::new("");
                 self.source = Subject::Manual;
             }
@@ -181,117 +224,135 @@ fn edit(s: &mut App) -> &mut Repository {
     &mut s.kernel.slots.get_mut(&WORK).repo
 }
 
-pub(super) fn review(s: &mut App) {
-    if !matches!(state(s).phase, Phase::Running(..)) {
-        edit(s).page = Page::Review;
-        edit(s).error = None;
+fn attach(s: &mut App) -> bool {
+    let Some(dir) = local(s).filter(|dir| !opencode_kit::path::is_scratch(dir)) else {
+        return false;
+    };
+    let Some(id) = s.workspace_id() else {
+        return false;
+    };
+    let repo = &s.kernel.slots.untracked(&WORK).repo;
+    if repo.session != id || repo.dir != dir {
+        let (dir, session) = (dir.to_owned(), id.to_owned());
+        let repo = edit(s);
+        repo.leave();
+        repo.dir = dir;
+        repo.session = session;
     }
+    true
 }
 
-pub(super) fn choosing(s: &App) -> bool {
-    matches!(
-        s.kernel.slots.untracked(&WORK).repo.page,
-        Page::Compose { .. }
-    )
-}
-
-pub(super) fn mark_stale(s: &mut App) {
-    if choosing(s)
-        && let Page::Compose { stale, .. } = &mut edit(s).page
-    {
-        *stale = true;
-    }
-}
-
-pub(super) fn refresh_changes(s: &mut App, tx: &mut Tx) {
-    refresh(s);
-    start(s, Action::Status, tx);
-}
-
-pub(crate) fn session_edits(s: &mut App, id: &str, tx: &mut Tx) {
-    if s.active_session_id() != Some(id) || s.busy(id) || s.narrow() {
+pub(super) fn open(s: &mut App, path: Option<&str>) {
+    if !attach(s) {
         return;
     }
-    open_picker(s, id, Action::Compose, tx);
+    review(s);
+    let repo = edit(s);
+    repo.focus = path.map(str::to_owned);
+    if let Some(path) = path
+        && let Selection::Ready {
+            scope: Scope::Session(sr),
+            ..
+        } = &mut repo.selection
+    {
+        if sr.diffs.file_index(path).is_some() {
+            sr.show(path);
+        } else {
+            filter::set_scope(s, false);
+        }
+    }
+}
+
+pub(super) fn review(s: &mut App) {
+    if !matches!(state(s).phase, Phase::Running(..)) {
+        let repo = edit(s);
+        repo.page = Page::Review;
+        repo.error = None;
+        repo.phase = Phase::Ready;
+    }
+}
+
+pub(super) fn invalidate(s: &mut App) {
+    if matches!(
+        s.kernel.slots.untracked(&WORK).repo.phase,
+        Phase::Checked(..)
+    ) {
+        edit(s).phase = Phase::Ready;
+    }
 }
 
 pub(crate) fn open_branches(s: &mut App, tx: &mut Tx) {
-    if let Some(id) = s.workspace_id().map(str::to_owned) {
-        open_picker(s, &id, Action::Branches, tx);
-    }
-}
-
-fn open_picker(s: &mut App, id: &str, action: Action, tx: &mut Tx) {
-    let Some(dir) = local(s).filter(|dir| !opencode_kit::path::is_scratch(dir)) else {
+    if !attach(s) {
         return;
-    };
-    let repo = state(s);
-    if repo.session != id || repo.dir != dir {
-        let dir = dir.to_owned();
-        *edit(s) = Repository {
-            dir,
-            session: id.to_owned(),
-            ..Repository::default()
-        };
     }
+    let id = state(s).session.clone();
     s.open_review_for_session(
-        id,
+        &id,
         Some(crate::review::ChangeMode::Git),
         None,
         None,
         None,
         tx,
     );
-    if choosing(s) && matches!(action, Action::Compose) {
-        tx.focus_when_shown("deck-reselect", tx.focus_visible());
-    } else {
-        start(s, action, tx);
-    }
+    start(s, Action::Branches, tx);
     tx.instant();
 }
 
+// Follow the diff reader's debounced filesystem events, including edits that
+// change the contents of a file without changing the Git status count.
+fn revision(s: &App) -> Option<u64> {
+    let pane = s.kernel.slots.untracked(&crate::review::REVIEW);
+    let session = pane.sessions.get(s.workspace_id()?)?;
+    session.load.loaded_revision().map(|(_, rev)| rev)
+}
+
 pub(super) fn poll(s: &mut App, tx: &mut Tx, completed: bool) -> bool {
+    let updated = filter::poll(s, tx);
+    poll_status(s, tx, completed) || updated
+}
+
+fn poll_status(s: &mut App, tx: &mut Tx, completed: bool) -> bool {
     let repo = &s.kernel.slots.untracked(&WORK).repo;
-    let current = s.workspace_id().unwrap_or_default();
-    if repo.session != current || (!repo.dir.is_empty() && local(s) != Some(repo.dir.as_str())) {
-        if !repo.session.is_empty() {
-            *edit(s) = Repository::default();
-        }
-    }
-    if completed {
-        mark_stale(s);
-    }
-    if !s.side_open() || s.narrow() || s.settings_open() {
-        return false;
-    }
-    let repo = &s.kernel.slots.untracked(&WORK).repo;
-    if !matches!(repo.phase, Phase::Ready) {
-        return false;
-    }
-    if !completed
-        && repo
-            .checked_at
-            .is_some_and(|last| last.elapsed() < Duration::from_secs(6))
+    if !repo.session.is_empty()
+        && (s.workspace_id() != Some(&repo.session) || local(s) != Some(&repo.dir))
     {
-        return false;
-    }
-    if choosing(s) || (!completed && !matches!(repo.page, Page::Review)) {
-        return false;
-    }
-    let Some(dir) = local(s).filter(|d| !opencode_kit::path::is_scratch(d)) else {
-        return false;
-    };
-    if repo.session.is_empty() {
-        let dir = dir.to_owned();
-        let session = s.workspace_id().unwrap_or_default().to_owned();
-        let repo = edit(s);
-        repo.dir = dir;
-        repo.session = session;
+        edit(s).leave();
     }
     if completed {
-        review(s)
+        invalidate(s);
     }
-    start(s, Action::Status, tx);
+    if s.narrow() || s.settings_open() || !s.side_tab_visible(crate::review::REVIEW_KEY) {
+        return false;
+    }
+    let repo = &s.kernel.slots.untracked(&WORK).repo;
+    if !matches!(repo.page, Page::Review) {
+        return false;
+    }
+    let rematch = match repo.phase {
+        Phase::Ready => true,
+        Phase::Checked(last, seen) => {
+            let updated = revision(s) != seen;
+            let interval = Duration::from_millis(if updated { 500 } else { 6000 });
+            if let Some(delay) = interval.checked_sub(last.elapsed()) {
+                tx.wake_after(delay);
+                return false;
+            }
+            false
+        }
+        _ => return false,
+    };
+    if !attach(s) {
+        return false;
+    }
+    start(
+        s,
+        if rematch && state(s).status.is_some() {
+            Action::Match
+        } else {
+            Action::Status
+        },
+        tx,
+    );
     true
 }
 
@@ -334,8 +395,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
         Action::Pull => "Pulling…",
         Action::Preview => "Checking outgoing commits…",
         Action::Send(_) => "Pushing…",
-        Action::Compose if repo.session.starts_with('/') => "Reading changes…",
-        Action::Compose => "Matching session edits…",
+        Action::Match => "",
         Action::Generate(_) => "Writing message…",
         Action::Commit => "Committing…",
     };
@@ -348,8 +408,8 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
         vec![]
     };
     let message = repo.message.text.trim().to_owned();
-    let reviewing = matches!(repo.page, Page::Compose { .. });
-    let focus = tx.focus_visible();
+    let matching = matches!(action, Action::Match);
+    let revision = revision(s);
     let model = matches!(action, Action::Generate(_)).then(|| s.selection().model);
     let work = s.kernel.slots.get_mut(&WORK);
     work.request_id += 1;
@@ -357,13 +417,15 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
     // An explicit command supersedes a silent status poll. Its old reply is ignored by serial.
     work.repo.phase = if matches!(action, Action::Status) {
         Phase::Refreshing(serial)
+    } else if matching {
+        Phase::Matching(serial)
     } else {
         work.repo.error = None;
         Phase::Running(serial, label)
     };
     s.job_after(Duration::ZERO, move |server| {
-        // The conversation can open this picker without ever having mounted the Git panel.
-        let refresh_status = matches!(action, Action::Compose | Action::Branches);
+        // Branches may be opened before the Git panel mounts.
+        let refresh_status = matches!(action, Action::Match | Action::Branches);
         let status = if refresh_status {
             Status::read(&dir)
         } else {
@@ -377,8 +439,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 let response = perform(
                     action, server, &session, &dir, &status, model.as_ref(), &selected, &message,
                 );
-                // A failed reload leaves the old blocks tied to their original HEAD.
-                if refresh_status && (response.is_ok() || !reviewing) {
+                if refresh_status {
                     synced = Some(Some(status));
                 }
                 response
@@ -388,40 +449,50 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
             synced = Some(Status::read(&dir).ok());
         }
         Box::new(move |s, tx| {
-            if !matches!(state(s).phase, Phase::Running(id,_) | Phase::Refreshing(id) if id == serial) {
+            if !matches!(state(s).phase, Phase::Running(id,_) | Phase::Refreshing(id) | Phase::Matching(id) if id == serial) {
                 return;
             }
             if local(s) != Some(&dir) || s.workspace_id() != Some(&session) {
-                *edit(s) = Repository::default();
+                edit(s).leave();
                 return;
             }
             let changed = matches!(result, Ok(Response::Done(_)));
-            if matches!(result, Ok(Response::Page(Page::Review))) {
-                refresh(s);
-            }
-            if let Ok(Response::Page(Page::Compose { scope, .. })) = &result
-                && s.is_review_active()
-            {
-                let key = if *scope == Scope::Session { "deck-this" } else { "deck-reselect" };
-                tx.focus_when_shown(key, focus);
-            }
+
             if let Ok(Response::Done(message)) = &result {
                 crate::status_toast::succeed(s, message.clone(), "");
             }
             if let Err(error) = &result && state(s).status.is_none() && synced.is_none() {
                 crate::status_toast::fail(s, "Couldn’t review changes", error.to_string());
             }
+            let status_changed = synced.as_ref().is_some_and(|next| *next != state(s).status);
+            let rescan = status_changed && matches!(result, Ok(Response::Status));
             let repo = edit(s);
             if let Some(status) = synced {
-                repo.status = status
+                repo.status = status;
             }
-            if repo.finish(result) {
+            if matching && result.is_err() {
+                repo.selection = Selection::Pending;
+                repo.selection_changed();
+            }
+            let commit = repo.finish(result, revision);
+            if commit {
                 start(s, Action::Commit, tx);
+            } else if matching {
+                if status_changed {
+                    refresh(s);
+                }
+                filter::sync(s);
+            } else if rescan {
+                refresh(s);
+                if state(s).status.is_some() {
+                    start(s, Action::Match, tx);
+                }
             }
             if changed {
                 let work = s.kernel.slots.get_mut(&WORK);
                 work.documents
                     .retain(|f, d| f.dir != dir || d.edit.as_ref().is_some_and(|e| e.paused()));
+                work.repo.phase = Phase::Ready;
                 work.inspection = super::changes::Inspection::Idle;
                 work.operation = super::changes::Operation::Idle;
                 s.refresh_workspace_tree(&session, true);
@@ -470,19 +541,15 @@ fn perform(
         Action::Preview => Response::Page(Page::Outgoing(Arc::new(Push::preview(dir, status)?), 0)),
         Action::Send(preview) => Response::Done(preview.send(dir, status)?),
         Action::Commit => Response::Done(selection::commit(dir, status, selected, message)?),
-        Action::Compose => {
-            if status.changed == 0 {
-                return Ok(Response::Page(Page::Review));
-            }
-            let changes = selection::scan(dir, status)?;
-            let (scope, files) = wait(evidence::collect(server, session, dir, changes))?;
+        Action::Match => {
+            let changes = if status.changed == 0 {
+                Vec::new()
+            } else {
+                selection::scan(dir, status)?
+            };
+            let matches = wait(evidence::collect(server, session, dir, changes))?;
             status.verify(dir)?;
-            Response::Page(Page::Compose {
-                scope,
-                files,
-                stage: Stage::Review,
-                stale: false,
-            })
+            Response::Matched(matches)
         }
         Action::Generate(commit) => {
             if selected.is_empty() {
@@ -540,4 +607,20 @@ fn wait<T>(_: impl Future<Output = Result<T>>) -> Result<T> {
 }
 
 pub(super) use evidence::record;
-pub(super) use view::panel;
+pub(super) use view::{block_checkbox, file_checkbox, panel};
+
+pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<El> {
+    if s.kernel.slots.try_untracked(&WORK)?.repo.session != sid
+        || s.narrow()
+        || s.kernel
+            .slots
+            .untracked(&crate::review::REVIEW)
+            .sessions
+            .get(sid)?
+            .mode
+            != crate::review::ChangeMode::Git
+    {
+        return None;
+    }
+    file_checkbox(s, p, path, "deck-tree-check")
+}

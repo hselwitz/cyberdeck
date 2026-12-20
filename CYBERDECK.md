@@ -24,11 +24,11 @@ Cyberdeck routes `generate_image` through the Codex CLI bundled with ChatGPT for
 
 Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. In Preview, the folder button opens the file tree. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
 
-Click **Changes** beside Terminal to open **Files Changed**, even before sending a prompt. **View diff** in a file tab opens the same review. In a narrow pane this button reads **Diff**. Click **On demand** at the bottom to switch that checkout to **After agent runs**. This opens the review tab when the active session finishes. Both preferences let the agent continue without waiting for review.
+Click **Changes** beside Terminal to open **Files Changed**, even before sending a prompt. **View diff** in a file tab opens the same review. In a narrow pane this button reads **Diff**. Files Changed updates automatically while open. Finishing a run keeps your current tab in place.
 
 - Choose **Git changes** in the review source menu. The tree and diff include manual edits, agent edits and staged work. Switch between unified and split layouts with the controls above the diff.
 - Click the curved arrow to the left of a changed block to undo just that block immediately. **Redo** in the footer restores the last edit if the file still matches. **Done** clears that option. Restoring a deleted file does not offer Redo.
-- **Edit** opens the file on disk. **Refresh** reloads a stale review. **Revert file** asks before restoring all unstaged text in the selected file, including manual changes. Staged changes stay in the Git index. New files are never deleted by these controls.
+- **Edit** opens the file on disk. **Revert file** asks before restoring all unstaged text in the selected file, including manual changes. Staged changes stay in the Git index. New files are never deleted by these controls.
 - Undo supports local tracked text files. Branch and conversation comparisons remain read-only. An edit that overlaps staged work or no longer matches the working tree must be reviewed in Git.
 
 ### Working in the same file
@@ -45,12 +45,14 @@ The branch name in the window header opens the branch picker for the current che
 
 - Click the branch name to search local and remote branches. Select a remote branch to track it locally. Type a new name and choose **Create & switch** to keep the current edits on a new branch. Switching to another existing branch requires a clean checkout.
 - Open **History** to browse commits in groups of 50. Click a commit to read its message, file summary and patch. A long patch preview shows its first 400 lines.
-- Choose **Review session edits** above the composer in an idle local Git session, or **Commit…** in the workbench when there are changes. **This session** checks matching uncommitted blocks from completed tool edits and the session's built-in editor saves across the conversation. Expand a file to review or toggle individual blocks. **All changes** reveals other edits without checking them. Returning to **This session** removes outside selections. Before the first prompt or when session history is unavailable, **All changes** opens with nothing checked.
-- A file created and edited several times in one session appears as a single addition. Cyberdeck checks it when the session's recorded changes account for the whole file. If another writer changed it or some edits cannot be verified, review the file under **All changes**.
+- In **Changes**, check a block beside its first changed line. Check a file in the tree or diff header to include the whole file. A dash means part of the file is selected. The bottom checkbox controls all eligible blocks in the current scope.
+- When you first open **Changes** from a conversation, **This session** is on. The tree and diff show edits matched to completed tools and editor saves in that conversation. Cyberdeck preselects exact matches on the first review. In a shared file, only matching blocks appear with the filter on. Other selections are excluded from the commit while the filter is on and return when you clear it. The summary shows what will be committed. Drafts and sessions with unavailable history show all changes for manual selection.
+- Switch between conversations without losing your selection. While Cyberdeck is running, each conversation remembers its own filter and checked blocks for that checkout, even if you cleared every checkbox. On return, Cyberdeck checks the current diff and leaves new or modified blocks unchecked.
+- A file created and edited several times in one session appears as a single addition. Cyberdeck checks it when the session's recorded changes account for the whole file. If another writer changed it or some edits cannot be verified, clear **This session** to review it manually.
 - Check the block and file counts, then choose **Prepare commit…**. Type a message and choose **Commit locally**, or select **Generate message** to review and edit a suggestion first. Changing the selection clears an unedited suggestion. **Back** keeps the selection and message. With an empty subject, **Auto commit** generates a message and commits locally in one step. Both generation options send selected paths and patch text (up to about 32 KB) to the selected model through the local service. Type your own message to skip generation. If generation fails, review the local suggestion and click **Commit locally** to proceed.
 - **Pull** allows a fast-forward on a clean checkout. **Push…** checks the remote and shows the branch's outgoing commits from every session. Open any commit to inspect it. **Push commits** confirms the operation. For a new branch, **Publish…** previews the destination and commits new to that remote. Publishing prefers origin, otherwise the sole remote.
 
-Cyberdeck leaves unrelated staged changes in place. Overlapping staged edits can block a commit. Shell edits, missing or incomplete tool records, and edits that cannot be matched exactly may need manual selection. Check **All changes** for excluded work. After changing files elsewhere, use **Refresh** to recalculate the selection. Use Terminal or the agent for conflicts, binary files, symlinks, mode changes, or large diffs beyond the 8 MiB read limit.
+Cyberdeck leaves unrelated staged changes in place. Overlapping staged edits can block a commit. Shell edits, missing or incomplete tool records, and edits that cannot be matched exactly may need manual selection. Clear **This session** to see excluded work. As files change, unchanged blocks keep their checkboxes. New or modified blocks stay unchecked during review. Use Terminal or the agent for conflicts, binary files, symlinks, mode changes, or large diffs beyond the 8 MiB read limit.
 
 ## Live activity
 
@@ -60,7 +62,7 @@ Open **Activity** at the bottom of the sidebar or press ⌘⇧I. With the sideba
 
 In **Sessions**, amber means input is needed and a pulsing teal dot means work is in progress. An unread success is green, a failure is red and an interrupted run is muted. Viewing the result clears its unread marker. A quiet row has no activity indicator. When a standalone task is open, the sidebar and session search show standalone tasks together.
 
-The current action can name a file, test run, build, Git inspection or code search. After a successful run, Activity and the area above the prompt can show the files changed and counts of successful tools. In a local Git checkout, **View changes** opens the current Git diff at the first reported file. The diff includes other work in the checkout. **Review session edits** still opens the existing commit selection workflow.
+The current action can name a file, test run, build, Git inspection or code search. After a successful run, Activity and the area above the prompt can show the files changed and counts of successful tools. In a local Git checkout, **View changes** opens the current Git diff at the first reported file. If the file falls outside **This session**, Cyberdeck shows all changes so you can see the requested file.
 
 Summary details are available for recent runs observed in this window. They clear on restart. A run without reported tool activity has no extra summary.
 
@@ -157,9 +159,9 @@ echo "$demo"
 
 Before sending anything, open **Files** and select `double.mjs`. Search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Drag both dividers and hide and reopen each pane. Check that the document stays open. Select **Standalone task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
 
-Choose **Edit**, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Toggle **After agent runs** for this fixture and confirm that other projects retain their own preference.
+Choose **Edit**, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Leave Files Changed open and edit the file in Terminal. Confirm the diff updates, then restore the original text.
 
-Select a tool-capable model and Build. Ask it to read double.mjs and edit only that file so double returns twice its input, without shell commands. Check that Files Changed opens when the session becomes idle. Inspect the tool results and edited source before running it.
+Select a tool-capable model and Build. Ask it to read double.mjs and edit only that file so double returns twice its input, without shell commands. Confirm that the current tab stays open when the session becomes idle. Open **Files Changed**. Check that **This session** is on by default and the matching block appears in the diff. Inspect the tool results and edited source before running it.
 
 ```sh
 (cd "$demo" && node --input-type=module -e '

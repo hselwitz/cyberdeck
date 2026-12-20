@@ -244,22 +244,6 @@ pub(super) fn run_summary(s: &App, p: &Pal, id: &str) -> Option<El> {
         .on_press(move |s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, Some(&path), tx)))
 }
 
-pub(super) fn review_session(s: &App, p: &Pal, id: &str) -> Option<El> {
-    let info = s.session_untracked(id)?;
-    if s.active_session_id() != Some(id) || s.busy(id) || !crate::files::workbench::session_checkout(s, info) {
-        return None;
-    }
-    let id = id.to_owned();
-    Some(row().key("deck-review-session").role("button").label_static("Review session edits")
-                .help("Match uncommitted changes to edits from this entire session")
-                .focus_inset(p).hover(p.hover).press(p.pressed).radius(5.0)
-                .center_y().h(30.0).px(8.0).gap(7.0).min_w(0.0).shrink()
-                .child(return_bar(p))
-                .child(text("Review session edits").font(UI_MED).color(p.accent).shrink().min_w(0.0).truncate_fade())
-                .child(icon(&ic::CHEVRON_RIGHT, 14.0).color(p.accent))
-                .on_press(move |s: &mut App, tx: &mut Tx| crate::files::workbench::session_edits(s, &id, tx)))
-}
-
 pub(super) fn status(s: &App, p: &Pal, id: &str) -> Option<El> {
     let activity = crate::shell::activity::current(s, id);
     let dot = activity.dot(p)?;

@@ -59,10 +59,14 @@ impl ServerOrigin {
 }
 
 pub(crate) fn session_review<'a>(app: &'a App, sid: &str) -> Option<&'a SessionReview> {
-    app.kernel.slots.get(&crate::review::REVIEW).session_for(sid, live_review_base_of(&app.source))
+    let full = app.kernel.slots.get(&crate::review::REVIEW).session_for(sid, live_review_base_of(&app.source))?;
+    Some(crate::files::workbench::filtered(app, sid).unwrap_or(full))
 }
 
 pub(crate) fn with_review_mut(app: &mut App, sid: &str, f: impl FnOnce(&mut SessionReview)) {
+    if let Some(sr) = crate::files::workbench::filtered_mut(app, sid) {
+        return f(sr);
+    }
     let live_base = live_review_base_of(&app.source);
     if let Some(sr) = app.kernel.slots.get_mut(&crate::review::REVIEW).session_for_mut(sid, live_base) {
         f(sr);

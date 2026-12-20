@@ -514,7 +514,8 @@ fn change_tree(app: &App, p: &Pal, sid: &str, kinds: Rc<HashMap<String, String>>
                         }
                     })
                 } else {
-                    picked(row, &pick, tr.id)
+                    let check = crate::files::workbench::tree_checkbox(s, &pal, &sid_rows, tr.id);
+                    picked(row.children(check), &pick, tr.id)
                 };
                 crate::open_in::context(row, tr.id.to_owned())
             },
@@ -604,7 +605,8 @@ fn filtered(app: &App, p: &Pal, sid: &str, query: &str, _kinds: Rc<HashMap<Strin
             if let Some(m) = meta {
                 r = r.child(counts(&pal, m.additions, m.deletions));
             }
-            crate::open_in::context(picked(r, &pick, path), path.clone())
+            let check = crate::files::workbench::tree_checkbox(s, &pal, &sid_rows, path);
+            crate::open_in::context(picked(r.children(check), &pick, path), path.clone())
         },
     ).virtual_rows_version(version);
     // The filter's rows in the same Pierre tree as the folders, with its bar.

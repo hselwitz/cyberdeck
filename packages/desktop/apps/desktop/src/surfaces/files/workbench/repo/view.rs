@@ -1,10 +1,11 @@
 mod commit;
 use super::super::{LABEL, META, changes, chip, primary};
 use super::{
-    Action, App, El, Entry, Page, Pal, Phase, Status, TextEdit, Tx,
+    Action, App, El, Entry, Page, Pal, Phase, Scope, Selection, Status, TextEdit, Tx,
     driver::{Branch, Kind},
     edit, start, state,
 };
+pub(in super::super) use commit::{block_checkbox, file_checkbox};
 use opencode_feature_panels::PanelViewCtx;
 use opencode_ui::{focus::FocusExt, panel_chrome};
 use rune::{col, el, icon, row, spacer, text};
@@ -146,6 +147,7 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
         return changes::panel(s, p, ctx, dir);
     };
     let mut head = band(p)
+        .key("deck-git-branch")
         .child(
             branch(p, status).on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Branches, tx)),
         )
@@ -175,19 +177,31 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
         .child(head)
         .child(rule(p));
     let review = matches!(repo.page, Page::Review);
+    let git = review
+        && s.kernel
+            .slots
+            .get(&crate::review::REVIEW)
+            .sessions
+            .get(ctx.session_id)
+            .is_some_and(|sr| sr.mode == crate::review::ChangeMode::Git);
+    let title = match &repo.selection {
+        Selection::Ready {
+            scope: Scope::Session(view),
+            ..
+        } if git => format!("Changes  {} of {}", view.root_count, status.changed),
+        _ => format!("Changes  {}", status.changed),
+    };
     let mut tabs = band(p)
-        .child(
-            tab(
-                p,
-                "deck-git-review",
-                &format!("Changes  {}", status.changed),
-                review,
-            )
-            .on_press(|s: &mut App, tx: &mut Tx| {
-                super::review(s);
-                super::refresh_changes(s, tx);
-            }),
-        )
+        .key("deck-git-tabs")
+        .child(tab(p, "deck-git-review", &title, review).on_press(
+            move |s: &mut App, tx: &mut Tx| {
+                if !review {
+                    super::review(s);
+                    super::refresh(s);
+                    tx.instant();
+                }
+            },
+        ))
         .child(
             tab(
                 p,
@@ -198,26 +212,20 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
             .on_press(|s: &mut App, tx: &mut Tx| start(s, Action::History(0), tx)),
         )
         .child(spacer());
-    tabs = if matches!(repo.page, Page::Compose { .. }) {
-        tabs.child(
-            command(p, "deck-reselect", "Refresh", false, Action::Compose)
-                .help("Reload from disk and reset the selection to matching session edits"),
-        )
-    } else if status.changed > 0 {
-        tabs.child(
-            command(p, "deck-compose", "Commit…", true, Action::Compose)
-                .help("Choose changes for a local commit"),
-        )
-    } else {
-        tabs
-    };
-    panel = panel.child(tabs).child(rule(p));
-    if matches!(repo.page, Page::Compose { stale: true, .. }) {
-        panel = panel.child(note(
-            p,
-            "Files may have changed. Refresh to rebuild your selection or keep the blocks shown.",
-        ));
+    if git && !repo.session.starts_with('/') {
+        match &repo.selection {
+            Selection::Ready { files, scope, .. }
+                if !matches!(scope, Scope::HistoryUnavailable) =>
+            {
+                tabs = tabs.child(commit::filter_button(p, files, scope));
+            }
+            Selection::Pending if matches!(repo.phase, Phase::Matching(_)) => {
+                tabs = tabs.child(text("Matching edits…").font(META).color(p.muted));
+            }
+            _ => {}
+        }
     }
+    panel = panel.child(tabs).child(rule(p));
     if let Some(label) = &repo.error {
         panel = panel.child(
             row()
@@ -242,7 +250,39 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
         );
     }
     let body = match &repo.page {
-        Page::Review => changes::panel(s, p, ctx, dir),
+        Page::Review => {
+            if git
+                && let Selection::Ready {
+                    scope,
+                    files,
+                    stage,
+                } = &repo.selection
+            {
+                if matches!(scope, Scope::Session(sr) if sr.listed.is_empty()) {
+                    return panel.child(
+                        col()
+                            .grow(1.0)
+                            .w_full()
+                            .center()
+                            .child(
+                                text("No matching edits in this session")
+                                    .font(LABEL)
+                                    .color(p.muted),
+                            )
+                            .child(chip(p, "deck-all", "Show all changes", true).on_press(
+                                |s: &mut App, tx: &mut Tx| {
+                                    super::filter::set_scope(s, false);
+                                    tx.instant();
+                                },
+                            )),
+                    );
+                }
+                return panel.child(changes::panel(s, p, ctx, dir)).children(
+                    (!files.is_empty()).then(|| commit::footer(s, p, files, scope, *stage)),
+                );
+            }
+            changes::panel(s, p, ctx, dir)
+        }
         Page::Branches(items) => branches(s, p, items, status),
         Page::History { entries, offset } => {
             let mut foot = band(p);
@@ -336,12 +376,6 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                     ),
             )
             .child(list(p, "deck-detail", patch(p, body))),
-        Page::Compose {
-            scope,
-            files,
-            stage,
-            ..
-        } => commit::compose(s, p, *scope, files, *stage),
     };
     panel.child(body)
 }

@@ -541,7 +541,10 @@ impl DiffSyntax {
 
 impl DiffHighlightProvider for DiffSyntax {
     fn line_version(&self, file: usize, at: LineRef) -> u64 {
-        self.chunk_of(file, at.side, at.line).map_or(0, |ch| ch.line_hash((at.line.saturating_sub(1) % CHUNK_LINES) as usize))
+        // A replacement document can reuse the same row numbers, revision and
+        // syntax spans even when its text changed. Invalidate Rune's line memo too.
+        let styles = self.chunk_of(file, at.side, at.line).map_or(0, |ch| ch.line_hash((at.line.saturating_sub(1) % CHUNK_LINES) as usize));
+        self.0.borrow().1.content_id ^ styles
     }
 
     fn line_highlights(&self, file: usize, at: LineRef, _text: &str) -> ProvidedHighlights {

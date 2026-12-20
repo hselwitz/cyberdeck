@@ -655,7 +655,6 @@ impl Feature<App> for FilesFeature {
         );
         builder.add_setup("files.split_waker", |s, w| {
             explorer::setup(s, w.clone());
-            workbench::setup(s);
             rune::split::set_stale_build_waker(w.clone());
             s.kernel.slots.get_or_default_mut_untracked(&split::WORKSPACE_CODE_SPLIT).set_waker(w.clone());
             #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]

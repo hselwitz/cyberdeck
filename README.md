@@ -30,7 +30,7 @@ The sidebar shows sessions for the current project. Search **Home** to find work
 - **Start in the right place.** Open a repository to browse files, search code, or use the terminal before sending a prompt. Pick a worktree for a new session (⌘T), or start a **Standalone task** in a fresh folder.
 - **Edit alongside the agent.** Press ⌘P to open a local file and choose **Edit**. When an agent reports an edit to [the same file](CYBERDECK.md#working-in-the-same-file), Cyberdeck marks it in the file tree and pauses autosave. You can keep typing while the agent works.
 - **Check the diff.** Expand tool calls in the conversation or choose **View changes** in a run summary to jump to the first reported file. Compare changes side by side or inline and undo individual unstaged blocks.
-- **Commit one session at a time.** [Review session edits](CYBERDECK.md#git-in-the-workbench) preselects the changes Cyberdeck can match to this session. Check the blocks, write or generate a message, commit locally, then inspect outgoing commits before pushing.
+- **Commit one session at a time.** [Changes](CYBERDECK.md#git-in-the-workbench) opens with **This session** on and remembers your selections as you switch conversations. Check individual blocks or files, write or generate a message, commit locally, then inspect outgoing commits before pushing.
 
 ## Build and launch
 

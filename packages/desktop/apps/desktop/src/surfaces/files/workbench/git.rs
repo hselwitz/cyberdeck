@@ -91,6 +91,29 @@ fn offsets(text: &str) -> Vec<usize> {
 }
 
 impl Block {
+    // The Git scan and server diff arrive independently. Never bind a
+    // checkbox to a different edit that happened to land on the same line.
+    pub(super) fn matches_patch(&self, at: usize, old: &str, new: &str) -> bool {
+        if self.new.start != at {
+            return false;
+        }
+        let matches = |kind, text: &str| {
+            let mut expected = text.split_inclusive('\n');
+            self.lines
+                .iter()
+                .filter(|(k, _, _)| *k == kind)
+                .all(|(_, line, no_newline)| {
+                    expected.next().is_some_and(|part| {
+                        let body = part.strip_suffix('\n').unwrap_or(part);
+                        *no_newline != part.ends_with('\n')
+                            && (body == line || body.strip_suffix('\r') == Some(line))
+                    })
+                })
+                && expected.next().is_none()
+        };
+        matches(LineKind::Removed, old) && matches(LineKind::Added, new)
+    }
+
     pub(super) fn present_in(&self, blocks: &[Self]) -> bool {
         blocks
             .binary_search_by_key(&self.new.start, |other| other.new.start)
@@ -142,7 +165,7 @@ impl File {
             Err(e) => return Err(e),
         };
         let mismatch =
-            || Error::other("This change is staged or out of date. Refresh and check Git.");
+            || Error::other("This change is staged or out of date. Check the latest diff.");
         let fresh = self.unstaged()?;
         let mut next = prior.clone().unwrap_or_default();
         let old = offsets(&index);

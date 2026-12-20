@@ -61,7 +61,7 @@ pub fn version(app: &App, session: &str) -> DiffVersion {
 }
 pub(crate) fn version_impl(app: &App, session: &str) -> DiffVersion {
     let review = app.kernel.slots.get(&crate::review::REVIEW);
-    let sr = review.session_for(session, live_review_base_of(&app.source));
+    let sr = session_review(app, session);
     let find = sr.map(|sr| &sr.diffs).filter(|d| d.find_open()).map(|d| (d.find_count(), d.find_index(), d.find.input.text.clone(), d.find.input.focused));
     let diff_mode = sr.map_or(review.diff_mode, |sr| sr.effective_diff_mode(review.diff_mode));
     (sr.map_or(0, |sr| sr.stamp), sr.map_or(0, |sr| sr.diffs.keys_rev()), sr.map_or(0, |sr| sr.diffs.rev()), diff_mode == DiffMode::Split, review.expand_mode == ExpandMode::Expand, sr.and_then(|sr| sr.diffs.sticky_file()), find)
@@ -73,6 +73,9 @@ pub fn view_version(app: &App, session: &str) -> u64 {
 pub(crate) fn view_version_impl(app: &App, session: &str) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
     version_impl(app, session).hash(&mut h);
+    // The local commit gutter also changes when inspection or selection changes.
+    app.kernel.slots.get(&crate::review::REVIEW).session_for(session, live_review_base_of(&app.source))
+        .map(|sr| sr.stamp).hash(&mut h);
     let server = app.comment_server_for_session(session);
     server.hash(&mut h);
     app.kernel.slots.get(&crate::line_comments::LINE_COMMENTS)

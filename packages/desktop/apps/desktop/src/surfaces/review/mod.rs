@@ -293,6 +293,9 @@ impl App {
     }
 
     pub fn request_review_file_text(&mut self, f: usize) {
+        if let Some(sid) = self.workspace_id().filter(|id| crate::files::workbench::filtered(self, id).is_some()).map(str::to_owned) {
+            return crate::files::workbench::request_text(self, &sid, f);
+        }
         if let Some(m) = crate::files::split::ready_module(self) { (m.request_review_file_text)(self, f); }
     }
 
@@ -313,6 +316,12 @@ impl App {
     }
 
     pub(crate) fn expand_review_dir(&mut self, sid: &str, path: &str, open: bool) {
+        if let Some(sr) = crate::files::workbench::filtered_mut(self, sid) {
+            sr.tree.set_expanded(path, open);
+            sr.bump_tree_rev();
+            sr.stamp += 1;
+            return;
+        }
         crate::files::split::expand_review_dir(self, sid, path, open);
     }
 }
@@ -378,6 +387,16 @@ fn sync_settled_pane_widths(s: &mut App, tx: &mut Tx) -> bool {
     } else {
         false
     }
+}
+
+pub(crate) fn request_missing_file_texts(s: &mut App, sid: &str) {
+    if let Some(sr) = crate::files::workbench::filtered(s, sid) {
+        if sr.diffs.expand_mode() == ExpandMode::Expand && let Some(index) = sr.diffs.only() {
+            crate::files::workbench::request_text(s, sid, index);
+        }
+        return;
+    }
+    opencode_feature_review::request_missing_file_texts(s, sid);
 }
 
 /// Kernel feature registration for the Review changes engine.

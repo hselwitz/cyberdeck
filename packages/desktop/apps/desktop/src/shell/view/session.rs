@@ -405,15 +405,14 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .children(displayed.filter(|_| with_header && !s.narrow() && !loading && !opening_inert)
             .and_then(|sid| {
                 let summary = super::graphite::run_summary(s, p, sid);
-                let review = super::graphite::review_session(s, p, sid);
                 let context = s.session_untracked(sid)
                     .and_then(|info| super::header::plugins::composer_context(s, p, info, header_ctx));
-                if summary.is_none() && review.is_none() && context.is_none() {
+                if summary.is_none() && context.is_none() {
                     return None;
                 }
                 Some(row().w_full().justify_center().px(DOCK_SIDE).child(
                     row().w_full().max_w(session_view::style::dock_w()).pb(6.0).center_y()
-                        .children(summary).children(review).child(spacer()).children(context),
+                        .children(summary).child(spacer()).children(context),
                 ))
             }))
         .child(composer_dock_with(s, p, composer_hash));

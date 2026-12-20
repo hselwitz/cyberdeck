@@ -58,7 +58,7 @@ pub(crate) fn view_impl(app: &App, pal: &crate::palette::Pal, args: crate::files
         return crate::review::mobile::view(app, &pal, &sid, title, Some(notes));
     }
         let review = app.kernel.slots.get(&crate::review::REVIEW);
-        let sr = review.session_for(&sid, live_review_base_of(&app.source));
+        let sr = session_review(app, &sid);
         let stale_file = file.as_deref().is_some_and(|path| {
             sr.is_some_and(|sr| sr.diffs.file_index(path).is_some_and(|idx| sr.diffs.only() != Some(idx)))
         });
@@ -111,12 +111,9 @@ pub(crate) fn view_impl(app: &App, pal: &crate::palette::Pal, args: crate::files
             format!("review-diff-{sid}"),
             move |s: &App| {
                 let review = s.kernel.slots.get(&crate::review::REVIEW);
-                review.session_for(&get, live_review_base_of(&s.source)).map_or(&review.empty_diffs, |r| &r.diffs)
+                session_review(s, &get).map_or(&review.empty_diffs, |r| &r.diffs)
             },
-            move |s: &mut App| {
-                let live_base = live_review_base_of(&s.source);
-                s.kernel.slots.get_mut(&crate::review::REVIEW).diffs_for_mut(&get_mut, live_base)
-            },
+            move |s: &mut App| diffs_mut(s, &get_mut),
         )
         .file_counts(move |s: &App, _, file| {
             session_review(s, &counts_sid)
@@ -191,8 +188,7 @@ fn sync_session_diff(
     file: Option<&str>,
     clear_when_none: bool,
 ) -> bool {
-    let live_base = live_review_base_of(rune::Tracked::untracked(&s.source));
-    let needs = s.kernel.slots.untracked(&crate::review::REVIEW).session_for(id, live_base).is_some_and(|sr| {
+    let needs = session_review(s, id).is_some_and(|sr| {
         sr.diffs.mode() != sr.effective_diff_mode(mode)
             || sr.diffs.expand_mode() != expand
             || match file {
@@ -240,6 +236,13 @@ fn sync_session_diff(
 
 /// Session `sid`'s diff find field.
 fn diff_find_input<'a>(s: &'a mut App, sid: &str) -> &'a mut rune::TextEdit {
+    &mut diffs_mut(s, sid).find.input
+}
+
+fn diffs_mut<'a>(s: &'a mut App, sid: &str) -> &'a mut crate::code_view::DiffDocState {
+    if crate::files::workbench::filtered(s, sid).is_some() {
+        return &mut crate::files::workbench::filtered_mut(s, sid).unwrap().diffs;
+    }
     let live_base = live_review_base_of(&s.source);
-    &mut s.kernel.slots.get_mut(&crate::review::REVIEW).diffs_for_mut(sid, live_base).find.input
+    s.kernel.slots.get_mut(&crate::review::REVIEW).diffs_for_mut(sid, live_base)
 }

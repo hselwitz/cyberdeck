@@ -267,10 +267,10 @@ function disabledArrowColor(env, themeKey) {
 }
 
 // A file arrow: 36 × 28, 6 round, its 16 pt arrow; quiet and inert without changes.
-function arrow(env, view, key, icon, help, go, themeKey) {
+function arrow(env, view, key, icon, help, go, themeKey, tight) {
     const props = {
         key,
-        w: 36,
+        w: tight ? 28 : 36,
         h: 28,
         radius: 6,
         center: true,
@@ -519,7 +519,10 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
     //   meta (shut): 220 (~118 title+chevron + 50 counts + 28 counter + 2*8 gaps + 8 pr)
     // Totals: 340 pt open / 598 pt shut with Open in; 280 pt open / 538 pt shut without.
     const minSingleRowW = (opened ? 20 : 58) + 16 + 72 + (active ? 232 : 172) + (opened ? 0 : 220);
-    const stacked = mainWidth > 0 && mainWidth < minSingleRowW;
+    // Keep all controls on one line in a typical workbench beside the file tree.
+    // Two 28 pt arrows, 6 pt segment gaps, 8 pt inner gaps and 16 pt padding.
+    const tight = opened && mainWidth > 0 && mainWidth < minSingleRowW;
+    const stacked = mainWidth > 0 && mainWidth < (tight ? (active ? 300 : 246) : minSingleRowW);
     let shutMeta = "";
     if (!opened) {
         const totals = doc.Totals();
@@ -527,7 +530,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
     }
     return view.Memo(
         "review-toolbar-slot",
-        `${sid}:${active || ""}:${order.length}:${index}:${treeVer}:${String(opened)}:${side}:${String(stacked)}:${expandMode}:${diffStyle}:${shutMeta}:${look}`,
+        `${sid}:${active || ""}:${order.length}:${index}:${treeVer}:${String(opened)}:${side}:${String(stacked)}:${String(tight)}:${expandMode}:${diffStyle}:${shutMeta}:${look}`,
         () => {
             const start = [];
             let metaRow = null;
@@ -559,7 +562,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                 }
             }
             function step(by) {
-                if (order.length === 0) {
+                if (order.length < 2) {
                     return null;
                 }
                 return () => {
@@ -576,7 +579,8 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                     "review-arrow-left",
                     `${env.I18n.T("ui.sessionReviewV2.previousFile")} \u2190`,
                     step(-1),
-                    themeKey
+                    themeKey,
+                    tight
                 )
             );
             start.push(
@@ -587,7 +591,8 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                     "review-arrow-right",
                     `${env.I18n.T("ui.sessionReviewV2.nextFile")} \u2192`,
                     step(1),
-                    themeKey
+                    themeKey,
+                    tight
                 )
             );
             const segments = [];
@@ -697,8 +702,8 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                         grow: 1,
                         minH: 0,
                         pl: opened || shutEnd ? 8 : 46,
-                        pr: shutEnd ? 46 : 12,
-                        gap: 8,
+                        pr: shutEnd ? 46 : tight ? 8 : 12,
+                        gap: tight ? 4 : 8,
                         align: "center",
                         fill: "bg-base",
                         clip: true,
@@ -706,7 +711,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                     [
                         ui.row({ key: "review-toolbar-start", align: "center", shrink: true, minW: 0, clip: true }, start),
                         ui.spacer(),
-                        ui.row({ key: "review-toolbar-segments", gap: 12, align: "center", shrink: false }, segments),
+                        ui.row({ key: "review-toolbar-segments", gap: tight ? 6 : 12, align: "center", shrink: false }, segments),
                     ]
                 ),
                 ui.divider({ color: "border-base" }),

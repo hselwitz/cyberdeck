@@ -1,8 +1,7 @@
 //! Local actions for the bundled Files Changed panel. Keep its tree, navigation,
 //! line comments, syntax highlighting and unified/split rendering intact.
 use super::{
-    App, El, File, LABEL, PREF, Pal, STORE, Tx, WORK, chip, col, git, local, refresh, row, spacer,
-    text,
+    App, El, File, LABEL, Pal, Tx, WORK, chip, col, git, local, refresh, row, spacer, text,
 };
 use crate::code_view::DiffViewer;
 use crate::review::{ChangeMode, SessionReview};
@@ -10,6 +9,7 @@ use opencode_feature_panels::PanelViewCtx;
 use opencode_ui::focus::FocusExt;
 use rune::{el, icon};
 use rune_kit::diff::{DiffRowKind, FileDiff, FileStatus};
+use rune_theme_opencode::icons;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 #[derive(Default)]
@@ -109,78 +109,149 @@ pub(crate) fn decorate(
     };
     let inspection = &s.kernel.slots.get(&WORK).inspection;
     let mut starts = HashMap::new();
+    let mut paths = HashMap::new();
     for (i, diff) in sr.diffs.files().iter().enumerate() {
-        if sr.diffs.only().is_some_and(|f| f != i) || !eligible(diff) {
+        if sr.diffs.only().is_some_and(|f| f != i) || diff.binary {
             continue;
         }
         let file = File {
             dir: dir.to_owned(),
             path: diff.path().to_owned(),
         };
+
         let fresh = inspection.get(&file, revision);
-        if fresh.is_none()
+        let undo = eligible(diff);
+        if undo
+            && fresh.is_none()
             && (sr.diffs.only() == Some(i) || sr.active_path.as_deref() == Some(diff.path()))
         {
             inspect(s, &file, revision);
-            continue;
         }
         let blocks: Arc<[_]> = git::blocks(diff).into();
+        let revert = fresh
+            .filter(|list| undo && !list.is_empty() && list.iter().all(|b| b.present_in(&blocks)))
+            .cloned();
+        paths.insert(
+            i,
+            (file.clone(), diff.status != FileStatus::Deleted, revert),
+        );
         for (index, b) in blocks.iter().enumerate() {
-            if fresh.is_some_and(|list| !b.present_in(list)) {
-                continue;
-            }
+            let can_undo = undo && fresh.is_some_and(|list| b.present_in(list));
             let old = !b.old.is_empty();
             let n = if old { b.old.start } else { b.new.start };
             starts.insert(
                 (i, old, n as u32 + 1),
-                (file.clone(), blocks.clone(), index),
+                (file.clone(), blocks.clone(), index, can_undo),
             );
         }
     }
-    if starts.is_empty() {
+    if paths.is_empty() {
         return viewer;
     }
     let p = *p;
-    viewer.row_action(move |_, meta, line| {
-        if meta.kind != DiffRowKind::Line {
-            return line;
-        }
-        let hit = meta
-            .old_line
-            .and_then(|n| starts.get(&(meta.file, true, n)))
-            .or_else(|| {
-                meta.new_line
-                    .and_then(|n| starts.get(&(meta.file, false, n)))
-            });
-        let mut gutter = el().w(22.0).min_w(22.0).fill(p.code_bg);
-        if let Some((file, blocks, index)) = hit {
-            let file = file.clone();
-            let blocks = blocks.clone();
-            let index = *index;
-            gutter = gutter.child(
+    viewer
+        .header_action(move |s, index, header| {
+            let Some((file, editable, revert)) = paths.get(&index) else {
+                return header;
+            };
+            let mut bar = row()
+                .w_full()
+                .h(crate::code_view::HEADER_H)
+                .center_y()
+                .px(4.0)
+                .fill(p.bg_base)
+                .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+                .children(super::repo::file_checkbox(s, &p, &file.path, "deck-check"))
+                .child(header.grow(1.0).min_w(0.0).px(6.0));
+            let button = |id: &'static str, label: &'static str| {
                 row()
-                    .key(format!("deck-undo-{}-{index}", meta.file))
+                    .key(id)
                     .role("button")
-                    .label(format!("Undo change {} in {}", index + 1, file.path))
-                    .help("Undo this change in the working tree")
-                    .size(20.0, 20.0)
+                    .label(label)
+                    .help(format!("{label} · {}", file.path))
+                    .size(24.0, 24.0)
+                    .radius(5.0)
                     .center()
-                    .radius(4.0)
                     .focus_inset(&p)
                     .hover(p.hover)
                     .press(p.pressed)
-                    .child(icon(&rune_theme_opencode::icons::OUTLINE_UNDO, 14.0).color(p.accent))
-                    .on_press(move |s: &mut App, tx: &mut Tx| {
-                        apply(s, file.clone(), blocks.clone(), Some(index), tx)
-                    }),
-            );
-        }
-        row()
-            .w_full()
-            .items_stretch()
-            .child(gutter)
-            .child(line.grow(1.0).min_w(0.0))
-    })
+            };
+            if *editable {
+                let edit = file.clone();
+                bar = bar.child(
+                    button("deck-edit-file", "Edit file")
+                        .child(icon(&icons::EDIT, 15.0).color(p.muted))
+                        .on_press(move |s: &mut App, tx: &mut Tx| {
+                            if local(s) == Some(&edit.dir) {
+                                s.open_workspace_file(&edit.path, false, None, tx);
+                                super::panel::begin(s, &edit, tx);
+                            }
+                        }),
+                );
+            }
+            if let Some(blocks) = revert {
+                let file = file.clone();
+                let blocks = blocks.clone();
+                bar = bar.child(
+                    button("deck-revert", "Revert unstaged changes in file…")
+                        .child(icon(&icons::OUTLINE_UNDO, 15.0).color(p.muted))
+                        .on_press(move |s: &mut App, tx: &mut Tx| {
+                            s.kernel.slots.get_mut(&WORK).operation =
+                                Operation::Confirm(file.clone(), blocks.clone());
+                            tx.instant();
+                        }),
+                );
+            }
+            bar
+        })
+        .row_action(move |s, meta, line| {
+            if meta.kind != DiffRowKind::Line {
+                return line;
+            }
+            let hit = meta
+                .old_line
+                .and_then(|n| starts.get(&(meta.file, true, n)))
+                .or_else(|| {
+                    meta.new_line
+                        .and_then(|n| starts.get(&(meta.file, false, n)))
+                });
+            let check = hit.and_then(|(file, blocks, index, _)| {
+                super::repo::block_checkbox(s, &p, &file.path, &blocks[*index])
+            });
+            let mut gutter = row()
+                .w(46.0)
+                .min_w(46.0)
+                .pl(4.0)
+                .fill(p.code_bg)
+                .child(el().size(22.0, 24.0).center().children(check));
+            if let Some((file, blocks, index, true)) = hit {
+                let file = file.clone();
+                let blocks = blocks.clone();
+                let index = *index;
+                gutter = gutter.child(
+                    row()
+                        .key(format!("deck-undo-{}-{index}", meta.file))
+                        .role("button")
+                        .label(format!("Undo change {} in {}", index + 1, file.path))
+                        .help("Undo this change in the working tree")
+                        .size(20.0, 20.0)
+                        .center()
+                        .radius(4.0)
+                        .focus_inset(&p)
+                        .hover(p.hover)
+                        .press(p.pressed)
+                        .child(icon(&icons::OUTLINE_UNDO, 14.0).color(p.accent))
+                        .on_press(move |s: &mut App, tx: &mut Tx| {
+                            apply(s, file.clone(), blocks.clone(), Some(index), tx)
+                        }),
+                );
+            }
+            row()
+                .w_full()
+                .items_stretch()
+                .child(gutter)
+                .child(line.grow(1.0).min_w(0.0))
+        })
 }
 
 fn apply(s: &mut App, file: File, shown: Arc<[git::Block]>, selected: Option<usize>, tx: &mut Tx) {
@@ -221,7 +292,9 @@ fn finish(
     let state = s.kernel.slots.get_mut(&WORK);
     let result = result.and_then(|edit| {
         if overlap {
-            return Err(std::io::Error::other("An agent is editing this file. Retry when it finishes."));
+            return Err(std::io::Error::other(
+                "An agent is editing this file. Retry when it finishes.",
+            ));
         }
         if state
             .documents
@@ -251,6 +324,7 @@ fn finish(
         super::super::split::read_file(s, &id, &file.path, true);
         s.refresh_workspace_tree(&id, true);
     }
+    super::repo::invalidate(s);
     refresh(s);
     tx.instant();
 }
@@ -263,13 +337,7 @@ fn dismiss(s: &mut App, tx: &mut Tx) {
 pub(super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
     let content = crate::plugin_host::panels::render(s, p, ctx);
     let state = s.kernel.slots.get(&WORK);
-    let auto = state.automatic.contains(dir);
-    let current = s
-        .kernel
-        .slots
-        .get(&crate::review::REVIEW)
-        .sessions
-        .get(ctx.session_id);
+    let current = crate::plugin_host::native::diff::session_review(s, ctx.session_id);
     let selected = current.and_then(|sr| {
         let index = sr
             .diffs
@@ -299,6 +367,7 @@ pub(super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
     } else {
         &Operation::Idle
     };
+    let mut show_bar = true;
     bar = match op {
         Operation::Applying(_) => bar.child(info("Restoring…".into(), p.muted)),
         Operation::Confirm(file, blocks) => {
@@ -347,77 +416,27 @@ pub(super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
                 .child(chip(p, "deck-dismiss", "Done", false).on_press(dismiss))
         }
         Operation::Idle => {
-            bar = bar
-                .child(
-                    chip(
-                        p,
-                        "deck-auto",
-                        if auto {
-                            "After agent runs"
-                        } else {
-                            "On demand"
-                        },
-                        auto,
-                    )
-                    .help("Toggle opening Files Changed after an agent run in this project")
-                    .on_press(|s: &mut App, tx: &mut Tx| {
-                        let Some(dir) = local(s).map(str::to_owned) else {
-                            return;
-                        };
-                        let prefs = &mut s.kernel.slots.get_mut(&WORK).automatic;
-                        if !prefs.remove(&dir) {
-                            prefs.insert(dir);
-                        }
-                        crate::storage::set_json(STORE, PREF, &serde_json::json!(prefs));
-                        tx.instant();
-                    }),
-                )
-                .child(chip(p, "deck-git-refresh", "Refresh", false).on_press(
-                    |s: &mut App, tx: &mut Tx| {
-                        super::repo::refresh_changes(s, tx);
-                        tx.instant()
-                    },
-                ))
-                .child(spacer());
-            if let Some((mode, diff)) = selected {
-                let file = File {
+            show_bar = false;
+            if let Some((mode, diff)) = selected
+                && mode != ChangeMode::Git
+                && diff.status != FileStatus::Deleted
+                && !diff.binary
+            {
+                show_bar = true;
+                let edit = File {
                     dir: dir.to_owned(),
                     path: diff.path().to_owned(),
                 };
-                if diff.status != FileStatus::Deleted && !diff.binary {
-                    let edit = file.clone();
-                    bar = bar.child(
-                        chip(p, "deck-edit-file", "Edit", false)
-                            .help(edit.path.clone())
-                            .on_press(move |s: &mut App, tx: &mut Tx| {
-                                if local(s) == Some(&edit.dir) {
-                                    s.open_workspace_file(&edit.path, false, None, tx);
-                                    super::panel::begin(s, &edit, tx);
-                                }
-                            }),
-                    );
-                }
-                if mode == ChangeMode::Git
-                    && eligible(diff)
-                    && let Some((_, rev)) = current.and_then(|sr| sr.load.loaded_revision())
-                    && let Some(fresh) = state.inspection.get(&file, rev)
-                    && !fresh.is_empty()
-                    && {
-                        let shown = git::blocks(diff);
-                        fresh.iter().all(|item| item.present_in(&shown))
-                    }
-                {
-                    let blocks = fresh.clone();
-                    bar = bar.child(
-                        chip(p, "deck-revert", "Revert file", false)
-                            .help(file.path.clone())
-                            .on_press(move |s: &mut App, tx: &mut Tx| {
-                                s.kernel.slots.get_mut(&WORK).operation =
-                                    Operation::Confirm(file.clone(), blocks.clone());
-                                tx.instant();
-                            }),
-                    );
-                }
+                bar = bar.child(spacer()).child(
+                    chip(p, "deck-edit-file", "Edit", false)
+                        .help(edit.path.clone())
+                        .on_press(move |s: &mut App, tx: &mut Tx| {
+                            if local(s) == Some(&edit.dir) {
+                                s.open_workspace_file(&edit.path, false, None, tx);
+                                super::panel::begin(s, &edit, tx);
+                            }
+                        }),
+                );
             }
             bar
         }
@@ -434,5 +453,5 @@ pub(super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
                 .clip_soft(0.0)
                 .child(content),
         )
-        .child(bar)
+        .children(show_bar.then_some(bar))
 }

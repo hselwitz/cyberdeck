@@ -6,17 +6,16 @@ mod panel;
 mod repo;
 pub(crate) use changes::decorate;
 pub(crate) use panel::render;
-pub(crate) use repo::{open_branches, session_edits};
+pub(crate) use repo::{filtered, filtered_mut, open_branches, request_text, tree_checkbox};
 
 use crate::{App, palette::Pal};
 use opencode_kernel::Slot;
 use opencode_ui::focus::FocusExt;
 use rune::{El, TextEdit, TextStyle, Tx, col, row, spacer, text};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::time::Duration;
 
 pub(crate) static WORK: Slot<Work> = Slot::new();
-const PREF: &str = "cyberdeck.review.after";
 const STORE: &str = "opencode.global.dat";
 const LABEL: TextStyle = TextStyle::new(12.0, 520.0).lh(16.0);
 const META: TextStyle = TextStyle::new(11.0, 460.0).mono().lh(16.0);
@@ -30,7 +29,6 @@ struct File {
 #[derive(Default)]
 pub(crate) struct Work {
     repo: repo::Repository,
-    automatic: BTreeSet<String>,
     running: Option<String>,
     operation: changes::Operation,
     inspection: changes::Inspection,
@@ -94,19 +92,11 @@ pub(crate) fn agent_changed(s: &mut App, dir: &str, paths: &[Box<str>]) {
         }
     }
     if local(s) == Some(dir) {
-        repo::mark_stale(s);
+        repo::invalidate(s);
         if let Some((sid, Some(path))) = s.active_file_tab()
             && paths.iter().any(|p| p.as_ref() == path) {
             super::split::read_file(s, &sid, &path, true);
         }
-    }
-}
-
-pub(crate) fn setup(s: &mut App) {
-    if crate::attended() {
-        s.kernel.slots.get_mut(&WORK).automatic = crate::storage::json(STORE, PREF)
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default();
     }
 }
 
@@ -162,17 +152,7 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
                 },
             ))
         });
-        let work = s.kernel.slots.untracked(&WORK);
-        let recovering = visible.as_ref()
-            .and_then(|(_, file)| work.documents.get(file))
-            .and_then(|d| d.edit.as_ref())
-            .is_some_and(Edit::paused);
-        if !recovering && !repo::choosing(s) && work.automatic.contains(dir)
-            && !s.narrow()
-            && !s.settings_open()
-        {
-            open(s, None, tx);
-        } else if s.is_review_active() {
+        if s.is_review_active() {
             refresh(s);
         }
         // Watch notifications can miss an edit when an agent restores the indexed bytes.
@@ -203,7 +183,7 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn open(s: &mut App, path: Option<&str>, tx: &mut Tx) {
-    repo::review(s);
+    repo::open(s, path);
     if let Some(id) = s.workspace_id().map(str::to_owned) {
         s.open_review_for_session(
             &id,
@@ -288,7 +268,9 @@ pub(super) fn navigate(s: &mut App, tab: &str) {
         dir: dir.to_owned(),
         path,
     };
-    if let Some(d) = s.kernel.slots.get_mut(&WORK).documents.get_mut(&file) {
+    if let Some(d) = s.kernel.slots.get_mut(&WORK).documents.get_mut(&file)
+        && !d.edit.as_ref().is_some_and(Edit::paused)
+    {
         d.mode = View::Preview;
     }
 }
@@ -342,7 +324,7 @@ fn edited(s: &mut App, file: &File, tx: &mut Tx) {
             edit.last_session = session;
             edit.expected = next;
             d.error = None;
-            repo::mark_stale(s);
+            repo::invalidate(s);
         }
         Err(e) => {
             edit.save = Save::Conflict;

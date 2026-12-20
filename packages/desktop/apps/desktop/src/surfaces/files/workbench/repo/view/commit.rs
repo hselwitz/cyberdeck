@@ -1,55 +1,148 @@
-use super::super::{Origin, Page, Pick, Scope, Stage, Subject};
+use super::super::{Origin, Pick, Scope, Selection, Stage, Subject, filter};
 use super::{
-    Action, App, El, LABEL, META, Pal, Tx, band, chip, command, edit, list, note, patch, primary,
-    rule, state,
+    Action, App, El, LABEL, META, Pal, Tx, band, chip, command, edit, note, primary, rule, state,
 };
 use crate::pickers::PickerHost;
 use opencode_ui::focus::FocusExt;
 use rune::{col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons;
 
-fn sources(s: &mut App, scope: Scope, tx: &mut Tx) {
-    let repo = edit(s);
-    if let Page::Compose {
-        scope: mode, files, ..
-    } = &mut repo.page
-    {
-        if *mode == scope {
-            return;
-        }
-        *mode = scope;
-        if scope == Scope::Session {
-            let mut changed = false;
-            for pick in files {
-                for (checked, origin) in pick.checked.iter_mut().zip(&pick.origins) {
-                    if *checked && !scope.includes(*origin) {
-                        changed = true;
-                        *checked = false
-                    }
-                }
-            }
-            if changed {
-                repo.selection_changed();
-            }
+pub(super) fn filter_button(p: &Pal, files: &[Pick], scope: &Scope) -> El {
+    let active = matches!(scope, Scope::Session(_));
+    let count = files
+        .iter()
+        .filter(|pick| pick.origins.contains(&Origin::Session))
+        .count();
+    let outside = files.iter().any(|pick| {
+        pick.checked
+            .iter()
+            .zip(&pick.origins)
+            .any(|(checked, origin)| *checked && *origin != Origin::Session)
+    });
+    let hint = if active && outside {
+        "Show all changes and restore selections outside this session"
+    } else if active {
+        "Show all changes"
+    } else if outside {
+        "Limit this commit to this session. Other selections are kept for when you clear the filter."
+    } else {
+        "Show only changes matched to this session’s tools and editor saves"
+    };
+    row()
+        .key("deck-this")
+        .role("button")
+        .checked(active)
+        .label(format!(
+            "This session, {count} {}",
+            if count == 1 { "file" } else { "files" }
+        ))
+        .help(hint)
+        .h(26.0)
+        .px(7.0)
+        .center_y()
+        .gap(5.0)
+        .radius(5.0)
+        .focus_inset(p)
+        .hover(p.hover)
+        .press(p.pressed)
+        .fill(if active {
+            p.row_active
         } else {
-            let review = files
-                .iter()
-                .position(|pick| pick.origins.contains(&Origin::Review));
-            if let Some(index) = review {
-                files[index].expanded = true;
-            } else if !files.iter().any(|pick| pick.expanded)
-                && let Some(first) = files.first_mut()
-            {
-                first.expanded = true;
-            }
-        }
-        tx.instant();
+            rune::Color::TRANSPARENT
+        })
+        .child(icon(&icons::SLIDERS, 14.0).color(if active { p.accent } else { p.muted }))
+        .child(
+            text("This session")
+                .font(LABEL)
+                .color(if active { p.text } else { p.muted }),
+        )
+        .children((!active).then(|| text(count.to_string()).font(META).color(p.muted)))
+        .children(active.then(|| icon(&icons::CLOSE_SMALL, 13.0).color(p.accent)))
+        .on_press(move |s: &mut App, tx: &mut Tx| {
+            filter::set_scope(s, !active);
+            tx.instant();
+        })
+}
+
+pub(in super::super::super) fn file_checkbox(
+    s: &App,
+    p: &Pal,
+    path: &str,
+    prefix: &str,
+) -> Option<El> {
+    let Selection::Ready { scope, files, .. } = &state(s).selection else {
+        return None;
+    };
+    let idx = files.iter().position(|pick| pick.file.path == path)?;
+    let pick = &files[idx];
+    let (count, total) = pick.counts(scope);
+    if total == 0 {
+        return None;
     }
+    Some(
+        checkbox(
+            p,
+            &format!("{prefix}-{idx}"),
+            format!(
+                "{path}, {count} of {total} {} selected for commit",
+                if total == 1 { "block" } else { "blocks" }
+            ),
+            count,
+            total,
+        )
+        .help("Toggle all visible changes in this file")
+        .on_press(move |s: &mut App, tx: &mut Tx| toggle(s, idx, None, tx)),
+    )
+}
+
+pub(in super::super::super) fn block_checkbox(
+    s: &App,
+    p: &Pal,
+    path: &str,
+    block: &super::super::super::git::Block,
+) -> Option<El> {
+    let Selection::Ready { scope, files, .. } = &state(s).selection else {
+        return None;
+    };
+    let idx = files.iter().position(|pick| pick.file.path == path)?;
+    let pick = &files[idx];
+    let i = pick
+        .file
+        .parts
+        .binary_search_by_key(&block.old.start, |b| b.start)
+        .ok()?;
+    let part = &pick.file.parts[i];
+    if pick.file.unsupported
+        || !scope.includes(pick.origins[i])
+        || !block.matches_patch(part.at, &part.old, &part.new)
+    {
+        return None;
+    }
+    let origin = match pick.origins[i] {
+        Origin::Session => "This session",
+        Origin::Review => "Needs review",
+        Origin::Other => "Change",
+    };
+    let label = format!(
+        "{origin} · {path}, line {} · Include in commit",
+        part.at + 1
+    );
+    Some(
+        checkbox(
+            p,
+            &format!("deck-select-{idx}-{i}"),
+            label.clone(),
+            usize::from(pick.checked[i]),
+            1,
+        )
+        .help(label)
+        .on_press(move |s: &mut App, tx: &mut Tx| toggle(s, idx, Some(i), tx)),
+    )
 }
 
 fn toggle(s: &mut App, index: usize, part: Option<usize>, tx: &mut Tx) {
     let repo = edit(s);
-    let Page::Compose { scope, files, .. } = &mut repo.page else {
+    let Selection::Ready { scope, files, .. } = &mut repo.selection else {
         return;
     };
     let Some(pick) = files.get_mut(index) else {
@@ -66,48 +159,51 @@ fn toggle(s: &mut App, index: usize, part: Option<usize>, tx: &mut Tx) {
         }
     }
     repo.selection_changed();
+    filter::redraw(s);
     tx.instant()
 }
 
 fn checkbox(p: &Pal, key: &str, label: String, selected: usize, total: usize) -> El {
-    let checked = selected == total;
     row()
         .key(key)
         .role("checkbox")
         .label(label)
-        .checked(checked)
+        .checked(selected == total)
         .focusable(true)
         .focus_inset(p)
-        .size(26.0, 26.0)
+        .size(22.0, 22.0)
         .center()
         .radius(5.0)
         .hover(p.hover)
         .press(p.pressed)
-        .child(
-            el().size(15.0, 15.0)
-                .radius(4.0)
-                .center()
-                .border(
-                    1.0,
-                    if selected > 0 {
-                        p.q.submit
-                    } else {
-                        p.icon_muted
-                    },
-                )
-                .fill(if selected > 0 { p.q.submit } else { p.layer1 })
-                .children((selected > 0).then(|| {
-                    if checked {
-                        icon(&icons::CHECK_SMALL, 13.0).color(p.q.submit_text)
-                    } else {
-                        el().w(8.0).h(2.0).fill(p.q.submit_text)
-                    }
-                })),
+        .child(mark(p, selected, total))
+}
+
+fn mark(p: &Pal, selected: usize, total: usize) -> El {
+    let checked = selected == total;
+    el().size(15.0, 15.0)
+        .radius(4.0)
+        .center()
+        .border(
+            1.0,
+            if selected > 0 {
+                p.q.submit
+            } else {
+                p.icon_muted
+            },
         )
+        .fill(if selected > 0 { p.q.submit } else { p.layer1 })
+        .children((selected > 0).then(|| {
+            if checked {
+                icon(&icons::CHECK_SMALL, 13.0).color(p.q.submit_text)
+            } else {
+                el().w(8.0).h(2.0).fill(p.q.submit_text)
+            }
+        }))
 }
 
 fn stage(s: &mut App, next: Stage, tx: &mut Tx) {
-    if let Page::Compose { stage, .. } = &mut edit(s).page {
+    if let Selection::Ready { stage, .. } = &mut edit(s).selection {
         *stage = next;
         tx.focus_when_shown(
             if next == Stage::Message {
@@ -121,272 +217,82 @@ fn stage(s: &mut App, next: Stage, tx: &mut Tx) {
     }
 }
 
-pub(super) fn compose(s: &App, p: &Pal, scope: Scope, files: &[Pick], step: Stage) -> El {
+pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope, step: Stage) -> El {
     let repo = state(s);
-    let session = !repo.session.starts_with('/') && scope != Scope::HistoryUnavailable;
-    let mut bar = band(p);
-    if session {
-        bar = bar
-            .child(
-                chip(p, "deck-this", "This session", scope == Scope::Session)
-                    .role("tab")
-                    .checked(scope == Scope::Session)
-                    .help("Exact matches to session tools and editor saves")
-                    .on_press(|s: &mut App, tx: &mut Tx| sources(s, Scope::Session, tx)),
+    let mut panel = col().key("deck-commit-footer").w_full().child(rule(p));
+    let (selected_files, count, eligible) = files.iter().map(|pick| pick.counts(scope)).fold(
+        (0, 0, 0),
+        |(n, count, total), (picked, available)| {
+            (
+                n + usize::from(picked > 0),
+                count + picked,
+                total + available,
             )
-            .child(
-                chip(p, "deck-all", "All changes", scope == Scope::All)
-                    .role("tab")
-                    .checked(scope == Scope::All)
-                    .on_press(|s: &mut App, tx: &mut Tx| sources(s, Scope::All, tx)),
-            );
+        },
+    );
+    if eligible == 0 {
+        return panel.child(note(p, "These changes require Terminal."));
+    }
+    if matches!(scope, Scope::HistoryUnavailable) {
+        panel = panel.child(note(
+            p,
+            "Session history unavailable. Select changes manually.",
+        ));
+    }
+    let next = count != eligible;
+    let select = checkbox(
+        p,
+        "deck-select-visible",
+        if next {
+            "Select all blocks in this scope"
+        } else {
+            "Clear selection"
+        }
+        .to_owned(),
+        count,
+        eligible,
+    )
+    .help(if next {
+        "Select all blocks in this scope"
     } else {
-        bar = bar.child(text("All changes").font(LABEL).color(p.text).px(6.0));
-    }
-    let mut selected_files = 0;
-    let mut outside = 0;
-    let mut rows = col().px(5.0);
-    let mut count = 0;
-    let mut eligible = 0;
-    let mut excluded = 0;
-    let mut review = 0;
-    for (idx, pick) in files.iter().enumerate() {
-        let file = &pick.file;
-        let shown = pick.origins.iter().filter(|o| scope.includes(**o)).count();
-        let selected = pick.checked.iter().filter(|c| **c).count();
-        if !file.unsupported {
-            eligible += shown
-        }
-        count += selected;
-        selected_files += usize::from(selected > 0);
-        outside += pick
-            .checked
-            .iter()
-            .zip(&pick.origins)
-            .filter(|(checked, origin)| **checked && **origin != Origin::Session)
-            .count();
-        excluded += pick.origins.len() - shown;
-        review += pick
-            .origins
-            .iter()
-            .filter(|o| **o == Origin::Review)
-            .count();
-        if shown == 0 {
-            continue;
-        }
-        let mut line = row()
-            .key(format!("deck-pick-{idx}"))
-            .w_full()
-            .center_y()
-            .h(32.0)
-            .gap(2.0);
-        let (added, removed) = file
-            .parts
-            .iter()
-            .zip(&pick.origins)
-            .filter(|(_, origin)| scope.includes(**origin))
-            .fold((0, 0), |(a, r), (part, _)| {
-                (a + part.new.lines().count(), r + part.old.lines().count())
-            });
-        if !file.unsupported {
-            line = line.child(
-                checkbox(
-                    p,
-                    &format!("deck-check-{idx}"),
-                    format!(
-                        "{}, {selected} of {shown} visible blocks selected",
-                        file.path
-                    ),
-                    selected,
-                    shown,
-                )
-                .help("Toggle visible changes in this file")
-                .on_press(move |s: &mut App, tx: &mut Tx| toggle(s, idx, None, tx)),
-            );
-        }
-        line = line.child(
-            row()
-                .key(format!("deck-diff-{idx}"))
-                .role("button")
-                .label(format!(
-                    "{} {}",
-                    if pick.expanded { "Collapse" } else { "Expand" },
-                    file.path
-                ))
-                .help(file.path.clone())
-                .grow(1.0)
-                .min_w(0.0)
-                .center_y()
-                .h(28.0)
-                .radius(5.0)
-                .px(4.0)
-                .gap(6.0)
-                .hover(p.hover)
-                .focus_inset(p)
-                .child(
-                    icon(
-                        if pick.expanded {
-                            &icons::CHEVRON_DOWN
-                        } else {
-                            &icons::CHEVRON_RIGHT
-                        },
-                        13.0,
-                    )
-                    .color(p.icon_muted),
-                )
-                .child(text(file.label()).font(META).color(p.accent))
-                .child(
-                    text(file.path.clone())
-                        .font(LABEL)
-                        .color(p.text)
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .truncate_head(),
-                )
-                .children(
-                    file.unsupported
-                        .then(|| text("Terminal").font(META).color(p.muted)),
-                )
-                .children(
-                    (!file.unsupported && added > 0)
-                        .then(|| text(format!("+{added}")).font(META).color(p.diff_add)),
-                )
-                .children(
-                    (!file.unsupported && removed > 0)
-                        .then(|| text(format!("−{removed}")).font(META).color(p.diff_del)),
-                )
-                .on_press(move |s: &mut App, tx: &mut Tx| {
-                    if let Page::Compose { files, .. } = &mut edit(s).page
-                        && let Some(file) = files.get_mut(idx)
-                    {
-                        file.expanded = !file.expanded
+        "Clear selection"
+    })
+    .on_press(move |s: &mut App, tx: &mut Tx| {
+        let repo = edit(s);
+        if let Selection::Ready { scope, files, .. } = &mut repo.selection {
+            for pick in files.iter_mut().filter(|p| !p.file.unsupported) {
+                for (checked, origin) in pick.checked.iter_mut().zip(&pick.origins) {
+                    if scope.includes(*origin) {
+                        *checked = next;
                     }
-                    tx.instant()
-                }),
-        );
-        rows = rows.child(line);
-        if !pick.expanded {
-            continue;
-        }
-        if file.unsupported {
-            rows = rows.child(note(
-                p,
-                "Binary files, links and mode changes require Terminal.",
-            ));
-            continue;
-        }
-        for (i, part) in file
-            .parts
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| scope.includes(pick.origins[*i]))
-        {
-            let title = match pick.origins[i] {
-                Origin::Session => "This session",
-                Origin::Review => "Needs review",
-                Origin::Other if session => "Other changes",
-                Origin::Other => "Change",
-            };
-            rows = rows
-                .child(
-                    band(p)
-                        .child(
-                            checkbox(
-                                p,
-                                &format!("deck-select-{idx}-{i}"),
-                                format!("{title}, {}, line {}", file.path, part.at + 1),
-                                usize::from(pick.checked[i]),
-                                1,
-                            )
-                            .on_press(move |s: &mut App, tx: &mut Tx| toggle(s, idx, Some(i), tx)),
-                        )
-                        .child(
-                            text(format!("{title} · L{}", part.at + 1))
-                                .font(META)
-                                .color(p.muted)
-                                .truncate_fade(),
-                        ),
-                )
-                .child(patch(p, &part.patch()));
-        }
-    }
-    if eligible > 0 {
-        let next = count != eligible;
-        bar = bar.child(spacer()).child(
-            chip(
-                p,
-                "deck-select-visible",
-                if next { "Select all" } else { "Clear" },
-                false,
-            )
-            .help("Only affects visible change blocks")
-            .on_press(move |s: &mut App, tx: &mut Tx| {
-                let repo = edit(s);
-                if let Page::Compose { scope, files, .. } = &mut repo.page {
-                    for pick in files.iter_mut().filter(|p| !p.file.unsupported) {
-                        for (checked, origin) in pick.checked.iter_mut().zip(&pick.origins) {
-                            *checked = next && scope.includes(*origin);
-                        }
-                    }
-                    repo.selection_changed();
-                    tx.instant()
                 }
-            }),
-        );
-    }
-    let mut panel = col().w_full().grow(1.0).min_h(0.0).child(bar);
-    if files.is_empty() {
-        return panel.child(note(
-            p,
-            "No changes against HEAD to commit. Check staged changes in Terminal.",
-        ));
-    }
-    if scope == Scope::HistoryUnavailable {
-        panel = panel.child(note(
-            p,
-            "Session history unavailable. Select changes manually or refresh to retry.",
-        ));
-    }
-    if scope == Scope::Session && eligible == 0 {
-        panel = panel.child(note(
-            p,
-            "No edits matched this session. Use All changes to select blocks manually.",
-        ));
-    }
-    if excluded > 0 {
-        let label = match review {
-            0 if excluded == 1 => "1 other block excluded".to_owned(),
-            0 => format!("{excluded} other blocks excluded"),
-            1 if excluded == 1 => "1 block needs review".to_owned(),
-            1 => format!("{excluded} excluded · 1 needs review"),
-            _ => format!("{excluded} excluded · {review} need review"),
-        };
-        panel = panel.child(
-            chip(p, "deck-excluded", &label, false)
-                .child(icon(&icons::CHEVRON_RIGHT, 13.0).color(p.icon_muted))
-                .help("Show all changes. Excluded blocks start unchecked.")
-                .on_press(|s: &mut App, tx: &mut Tx| sources(s, Scope::All, tx)),
-        );
-    }
-    if session && outside > 0 {
-        panel = panel.child(note(
-            p,
-            "Switching to This session will deselect other blocks.",
-        ));
-    }
-    panel = panel.child(list(p, "deck-picks", rows)).child(rule(p));
+            }
+            repo.selection_changed();
+            filter::redraw(s);
+            tx.instant()
+        }
+    });
     let summary = format!(
         "{count} {} in {selected_files} {}",
         if count == 1 { "block" } else { "blocks" },
         if selected_files == 1 { "file" } else { "files" }
     );
-    let total = text(summary)
-        .font(META)
-        .color(p.text)
-        .min_w(0.0)
-        .truncate_fade();
+    let total = text(if count == 0 {
+        "Select blocks to commit".into()
+    } else {
+        summary
+    })
+    .font(META)
+    .color(p.text)
+    .min_w(0.0)
+    .truncate_fade();
     if step == Stage::Review {
-        let mut foot = band(p).h(42.0).px(10.0).child(total).child(spacer());
+        let mut foot = band(p)
+            .h(42.0)
+            .px(10.0)
+            .child(select)
+            .child(total)
+            .child(spacer());
         if count > 0 {
             foot = foot.child(
                 primary(p, "deck-prepare", "Prepare commit…")

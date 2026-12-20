@@ -1,5 +1,6 @@
 //! Local Git operations. Every invocation is off the Rune thread, scoped to the checkout.
 use std::{
+    hash::{DefaultHasher, Hash, Hasher},
     io::{Error, Read, Result, Write},
     path::Path,
     process::{Command, Stdio},
@@ -103,6 +104,7 @@ pub(super) struct Status {
     pub behind: usize,
     pub changed: usize,
     pub conflicts: bool,
+    worktree: u64,
 }
 
 impl Status {
@@ -114,10 +116,22 @@ impl Status {
                 "--porcelain=v2",
                 "--branch",
                 "-z",
-                "--untracked-files=normal",
+                "--untracked-files=all",
                 "--no-renames",
             ],
         )?;
+        // A second edit to an already dirty file leaves porcelain unchanged.
+        // Sample only the listed paths, off the UI thread, for missed watcher events.
+        let root = Path::new(dir);
+        let root = if root.join(".git").exists() {
+            root.to_owned()
+        } else {
+            run(dir, &["rev-parse", "--show-toplevel"])?
+                .trim_end_matches('\n')
+                .into()
+        };
+        let mut worktree = DefaultHasher::new();
+        raw.hash(&mut worktree);
         let mut s = Self::default();
         for line in raw.split('\0').filter(|l| !l.is_empty()) {
             if let Some(v) = line.strip_prefix("# branch.oid ") {
@@ -138,8 +152,19 @@ impl Status {
             } else if !line.starts_with('#') {
                 s.changed += 1;
                 s.conflicts |= line.starts_with("u ");
+                // Porcelain v2 with --no-renames and -z leaves paths unquoted.
+                let path = line
+                    .strip_prefix("? ")
+                    .or_else(|| line.strip_prefix("1 ")?.splitn(8, ' ').nth(7));
+                if let Some(path) = path
+                    && let Ok(meta) = root.join(path).symlink_metadata()
+                {
+                    meta.len().hash(&mut worktree);
+                    meta.modified().ok().hash(&mut worktree);
+                }
             }
         }
+        s.worktree = worktree.finish();
         Ok(s)
     }
 
@@ -152,7 +177,9 @@ impl Status {
                 self.upstream.clone(),
             )
         {
-            return Err(fail("Branch or HEAD changed. Refresh before continuing."));
+            return Err(fail(
+                "Branch or HEAD changed. Review the latest changes before continuing.",
+            ));
         }
         if now.conflicts {
             return Err(fail("Resolve conflicts in this checkout first."));

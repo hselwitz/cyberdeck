@@ -49,7 +49,7 @@ pub(crate) fn key_impl(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     } else {
         !app.narrow() && app.side_tab_visible(crate::review::REVIEW_KEY)
     };
-    if !visible {
+    if !visible || tx.focused() == Some("deck-subject") {
         return false;
     }
     let Some(sid) = app.active_session_id().map(str::to_owned) else { return false };

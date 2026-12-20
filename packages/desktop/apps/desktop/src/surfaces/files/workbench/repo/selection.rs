@@ -20,7 +20,7 @@ impl Block {
     pub fn end(&self) -> usize {
         self.start + self.old.lines().count()
     }
-    fn same(&self, b: &Block) -> bool {
+    pub(super) fn same(&self, b: &Block) -> bool {
         self.start == b.start && self.old == b.old && self.new == b.new
     }
     pub fn patch(&self) -> String {
@@ -291,7 +291,7 @@ fn content(source: &str, parts: &[Block]) -> Result<String> {
     for b in parts {
         if b.start < next || b.end() > lines.len() || lines[b.start..b.end()].concat() != b.old {
             return Err(fail(
-                "Changes no longer match the base. Refresh the selection.",
+                "Changes no longer match the base. Review the updated selection.",
             ));
         }
         for line in &lines[next..b.start] {
@@ -388,7 +388,7 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
         });
         if fresh.is_none() {
             return Err(Error::other(format!(
-                "{path} changed. Refresh and review the selection."
+                "{path} changed. Review the updated selection."
             )));
         }
         let source = if file.before == "000000" {
