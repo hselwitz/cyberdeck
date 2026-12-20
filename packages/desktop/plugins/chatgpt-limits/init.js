@@ -100,7 +100,7 @@ function dollars(cents) {
 function figure(row) {
     return ui.row({ w: "full", align: "center", gap: 2 }, [
         ui.text(row.name, { size: 11, lineHeight: 15, color: "text-muted", grow: 1, minW: 0, truncate: true }),
-        ui.text(row.value, { size: 11.5, lineHeight: 15, tabular: true, weight: "medium", color: row.color }),
+        ui.text(row.value + " used", { size: 11.5, lineHeight: 15, tabular: true, weight: "medium", color: row.color }),
     ]);
 }
 
