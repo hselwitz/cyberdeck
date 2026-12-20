@@ -240,6 +240,7 @@ export default { path: file, sha256: ${JSON.stringify(ripgrep.sha256)} }`
       windows: {},
     },
     define: {
+      CYBERDECK_IMAGEGEN: JSON.stringify(process.env.OPENCODE_RUNE_BUNDLE_ID === "dev.cyberdeck.desktop"),
       OPENCODE_VERSION: `'${Script.version}'`,
       OPENCODE_CLI_NAME: "'opencode'",
       OPENCODE_CHANNEL: `'${Script.channel}'`,

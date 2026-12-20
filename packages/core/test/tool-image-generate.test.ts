@@ -1,4 +1,4 @@
-import { describe, expect } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { Bus } from "@opencode/core/bus"
@@ -15,6 +15,7 @@ import { Provider } from "@opencode/core/provider"
 import { Session } from "@opencode/core/session"
 import { SessionEvent } from "@opencode/core/session/event"
 import { Tool } from "@opencode/core/tool"
+import { ChatGPTImage } from "@opencode/core/tool/plugin/chatgpt-image"
 import { ImageGenerateTool } from "@opencode/core/tool/plugin/image-generate"
 import { OpenCodeTools } from "@opencode/core/tool/plugin/opencode"
 import { Document, Event, Info } from "@opencode/schema/config"
@@ -104,7 +105,7 @@ const imageModel = (providerID: string, id: string, update: (model: Model.Mutabl
     )
   })
 
-const setup = (providerID = "test") =>
+const setup = (providerID = "test", plugin = ImageGenerateTool.Plugin) =>
   Effect.gen(function* () {
     fixture.requests.length = 0
     fixture.assertions.length = 0
@@ -118,7 +119,7 @@ const setup = (providerID = "test") =>
     const sessions = yield* Session.Service
     const location = yield* Location.Service
     const host = yield* PluginHost.make(plugins, "test")
-    yield* ImageGenerateTool.Plugin.effect(host)
+    yield* plugin.effect(host)
     yield* OpenCodeTools.Plugin.effect(host)
     const session = yield* sessions.create({
       location: Location.Ref.make({ directory: location.directory }),
@@ -192,6 +193,30 @@ const text = (result: { readonly content?: ReadonlyArray<Tool.Content> }) =>
 const failure = (result: { readonly error?: { readonly message: string } }) => result.error?.message
 
 describe("generate_image", () => {
+  test("locates Codex output by thread ID only", () => {
+    const id = crypto.randomUUID()
+    const message = JSON.stringify({ type: "item.completed", thread_id: id, text: "/tmp/other.png" })
+    expect(ChatGPTImage.thread(JSON.stringify({ type: "thread.started", thread_id: id }) + "\n" + message)).toBe(id)
+    expect(() => ChatGPTImage.thread(message)).toThrow()
+    expect(() => ChatGPTImage.thread(JSON.stringify({ type: "thread.started", thread_id: "../other" }))).toThrow()
+  })
+
+  it.live("offers Cyberdeck imagegen without provider models and never selects a paid provider", () =>
+    Effect.gen(function* () {
+      const { run } = yield* setup("other", ImageGenerateTool.plugin(true))
+      expect(yield* registered).toBe(true)
+      yield* imageModel("other", "painter")
+      yield* configure({ model: configuredModel("other", "painter") })
+      expect(failure(yield* run({ prompt: "icon", model: "other/painter" }))).toContain("chatgpt/auto")
+      fixture.deny = "generate_image"
+      yield* run({ prompt: "icon" })
+      expect(fixture.assertions.map((check) => check.resources)).toEqual([["chatgpt/auto"]])
+      expect(fixture.requests).toHaveLength(0)
+      yield* configure(false)
+      expect(yield* until(false)).toBe(false)
+    }),
+  )
+
   it.live("is registered only while an image model is available", () =>
     Effect.gen(function* () {
       yield* setup()

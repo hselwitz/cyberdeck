@@ -12,6 +12,14 @@ Click the project name or **Open project** in the window header. Select a local 
 - **Search** runs a case-insensitive literal search with macOS Git in the workspace directory. Press Return to search. Standard ignore rules apply. The first 100 matching lines are shown, with a 4 MiB output limit. Each match shows the filename, line number, parent folder and an excerpt. Select a result to highlight the line. Searches do not call a model or attach files to a prompt.
 - **Sessions** returns to the conversation list. Choose **New session** (⌘T) to start a conversation in the current project. Cyberdeck remembers the Files or Sessions choice per project. Search text is temporary. Open **Terminal** with the icon next to the project name. Home, Automations and Settings are beside Standalone task in the footer.
 
+## Image generation
+
+Ask any agent with tool access to “use imagegen to create a pixel-art rocket and save it to assets/rocket.png” or “use imagegen to change the rocket in assets/rocket.png to orange and save a new copy.” Include a destination to keep the result in your project. Otherwise Cyberdeck saves it in session temporary storage.
+
+Cyberdeck routes `generate_image` through the Codex CLI bundled with ChatGPT for macOS. Keep ChatGPT in /Applications and sign in to Codex with ChatGPT. Each job uses your Codex allowance and sends the image brief and supplied references to a separate, temporary Codex session. Codex also keeps its generated PNG under `~/.codex/generated_images`. Your conversation can use a different provider.
+
+**ChatGPT Auto** is the only verified option. Ask for quality, aspect ratio and resolution in the prompt as preferences. Codex chooses the renderer. Cyberdeck ignores provider image defaults, rejects named models and stops if ChatGPT sign-in or generation fails. It never switches to an API key for this tool. Existing tool and file permissions apply.
+
 ## Editing and review
 
 Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. In Preview, the folder button opens the file tree. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.

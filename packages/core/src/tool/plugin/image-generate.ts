@@ -9,6 +9,7 @@ import { Identifier } from "@opencode/schema/identifier"
 import { Global } from "@opencode/util/global"
 import { Duration, Effect, Result, Schema, Scope, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+import { ChatGPTImage } from "./chatgpt-image.js"
 import { toolFailure } from "../runtime.js"
 import { Config } from "../../config.js"
 import { ConfigEntryObserver } from "../../config/plugin/entry-observer.js"
@@ -94,7 +95,7 @@ export const Input = Schema.Struct({
 
 export const Output = Schema.String
 
-export const Plugin = {
+export const plugin = (subscription: boolean) => ({
   id: "opencode.tool.image-generate",
   effect: Effect.fn("ImageGenerateTool.Plugin")(function* (ctx: Context) {
     const access = yield* FileAccess.Service
@@ -115,6 +116,14 @@ export const Plugin = {
       sessionID: SessionSchema.ID,
       images: boolean,
     ) {
+      if (subscription) {
+        if (input && input !== ChatGPTImage.model)
+          return yield* new ToolFailure({
+            message:
+              "Cyberdeck only supports chatgpt/auto for imagegen. Named renderers and paid API fallback are unavailable.",
+          })
+        return { model: Model.Ref.parse(ChatGPTImage.model), variant: undefined, note: undefined }
+      }
       const available = yield* models.available(["image"])
       if (!input) {
         // A configured default is a preference: when it can't serve this call, pick automatically and say so.
@@ -268,7 +277,9 @@ export const Plugin = {
 
     // Registered only while an image model is available, re-evaluated whenever the catalog changes.
     // Subscribing before the first read keeps a change in between from being missed.
-    const wanted = models.available(["image"]).pipe(Effect.map((available) => available.length > 0))
+    const wanted = subscription
+      ? Effect.succeed(true)
+      : models.available(["image"]).pipe(Effect.map((available) => available.length > 0))
     let enabled = false
     const refresh = wanted.pipe(
       Effect.flatMap((next) => {
@@ -289,8 +300,18 @@ export const Plugin = {
         editor.add({
           name,
           options: { codemode: { pinned: true } },
-          description,
-          input: Input,
+          description: subscription
+            ? "Imagegen via the ChatGPT subscription (Auto only). If a specific renderer is requested, explain that it cannot be selected. Include quality preferences in the prompt. Aspect and resolution are best-effort. " +
+              description
+            : description,
+          input: subscription
+            ? Schema.Struct({
+                ...Input.fields,
+                model: Schema.optionalKey(Schema.String).annotate({
+                  description: "Omit this field. Only chatgpt/auto is available.",
+                }),
+              })
+            : Input,
           output: Output,
           execute: (input, context) =>
             Effect.gen(function* () {
@@ -338,27 +359,26 @@ export const Plugin = {
                 ? yield* Effect.forEach(input.images, (image) => readImage(image, context))
                 : undefined
 
-              // Everything that needs the user or can fail fast happened above; the paid call runs as a background job.
+              // Everything that needs the user or can fail fast happened above; generation runs as a background job.
               const run = Effect.gen(function* () {
-                const result = yield* generate
-                  .image({
-                    model: Model.Ref.make({
-                      providerID: model.providerID,
-                      id: model.id,
-                      ...(variant ? { variant } : {}),
-                    }),
-                    prompt: input.prompt,
-                    n: 1,
-                    ...(images ? { images } : {}),
-                    ...(aspect ? { aspect } : {}),
-                    ...(resolution ? { resolution } : {}),
-                  })
-                  .pipe(
-                    Effect.timeoutOrElse({
-                      duration: GENERATE_TIMEOUT,
-                      orElse: () => Effect.fail(new Error("Image generation timed out after 30 minutes.")),
-                    }),
-                  )
+                const request = {
+                  model: Model.Ref.make({
+                    providerID: model.providerID,
+                    id: model.id,
+                    ...(variant ? { variant } : {}),
+                  }),
+                  prompt: input.prompt,
+                  n: 1,
+                  ...(images ? { images } : {}),
+                  ...(aspect ? { aspect } : {}),
+                  ...(resolution ? { resolution } : {}),
+                }
+                const result = yield* (subscription ? ChatGPTImage.generate(request) : generate.image(request)).pipe(
+                  Effect.timeoutOrElse({
+                    duration: GENERATE_TIMEOUT,
+                    orElse: () => Effect.fail(new Error("Image generation timed out after 30 minutes.")),
+                  }),
+                )
                 if (result.images.length === 0) return yield* Effect.fail(new Error(`${ref} returned no image.`))
                 const outputs = result.images.map((image, index) => {
                   const bytes = Buffer.from(image.data, "base64")
@@ -466,7 +486,10 @@ export const Plugin = {
       })
       .pipe(Effect.orDie)
   }),
-}
+})
+
+declare const CYBERDECK_IMAGEGEN: boolean
+export const Plugin = plugin(typeof CYBERDECK_IMAGEGEN !== "undefined" && CYBERDECK_IMAGEGEN)
 
 /** The newest image model from the session's provider, otherwise the newest available one. */
 export function defaultModel(
