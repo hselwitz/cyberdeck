@@ -3,6 +3,6 @@ id = "chatgpt-limits"
 name = "Subscription limits"
 version = "1.0.0"
 contract = "1.22"
-description = "Show ChatGPT or Claude subscription limits for the selected model"
+description = "Show ChatGPT, Claude, or GitHub Copilot subscription limits for the selected model"
 entry = "init.js"
 capabilities = ["process", "server-rpc"]

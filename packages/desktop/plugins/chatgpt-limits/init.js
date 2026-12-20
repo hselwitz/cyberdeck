@@ -24,11 +24,13 @@ function windows(data, now) {
         if (minutes !== WEEK && minutes !== FIVE_HOURS) continue;
         if (reset && reset <= now) continue;
         const weekly = minutes === WEEK;
+        const percentage = Math.max(0, Math.min(100, Math.round(used)));
         rows.push({
             name: weekly ? "Weekly" : "5 hours",
             minutes,
+            value: percentage + "%",
             color: weekly ? "text-interactive" : "status-info",
-            used: Math.max(0, Math.min(100, Math.round(used))),
+            used: percentage,
             reset,
         });
     }
@@ -90,10 +92,15 @@ function rings(rows) {
     }));
 }
 
+// GitHub prices each AI credit at one US cent.
+function dollars(cents) {
+    return "$" + (Math.round(cents) / 100).toFixed(2);
+}
+
 function figure(row) {
     return ui.row({ w: "full", align: "center", gap: 2 }, [
         ui.text(row.name, { size: 11, lineHeight: 15, color: "text-muted", grow: 1, minW: 0, truncate: true }),
-        ui.text(row.used + "%", { size: 11.5, lineHeight: 15, tabular: true, weight: "medium", color: row.color }),
+        ui.text(row.value, { size: 11.5, lineHeight: 15, tabular: true, weight: "medium", color: row.color }),
     ]);
 }
 
@@ -127,6 +134,31 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     async function readSubscription(current) {
+        if (current.name === "Copilot") {
+            const res = await Server.RpcAsync("cyberdeck.copilot", "limits", {}, { directory: current.dir, timeout: 10 });
+            if (!res.ok || !Array.isArray(res.json?.output)) return [];
+            return res.json.output.map((budget) => {
+                const used = Math.round(budget.used);
+                if (budget.total > 0) {
+                    const spent = budget.consumed ?? budget.total * budget.used / 100;
+                    return {
+                        name: "Monthly",
+                        color: "text-interactive",
+                        used,
+                        value: (budget.consumed == null ? "≈" : "") + dollars(spent),
+                        detail: dollars(budget.total - spent) + " left of " + dollars(budget.total) + " USD",
+                        reset: budget.reset,
+                    };
+                }
+                return {
+                    name: budget.period,
+                    color: budget.period === "Session" ? "status-info" : "text-interactive",
+                    used,
+                    value: used + "%",
+                    reset: budget.reset,
+                };
+            });
+        }
         if (current.name === "Claude") {
             const res = await Server.RpcAsync("cyberdeck.claude", "limits", {}, { directory: current.dir, timeout: 25 });
             return res.ok && Array.isArray(res.json?.output) ? res.json.output : [];
@@ -162,7 +194,7 @@ module.exports = plugin.defineWindow((ctx) => {
         reading = false;
         if (selected !== current) return refresh();
         lastRead = System.Now();
-        const next = windows(data, lastRead);
+        const next = current.name === "Copilot" ? data.filter(row => !row.reset || row.reset > lastRead) : windows(data, lastRead);
         if (!next.length && Popover.IsOpen("limits")) Popover.Close();
         const visible = rows.length || next.length;
         rows = next;
@@ -182,6 +214,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (!Composer.Active()) return null;
         const provider = Composer.Model()?.providerId;
         const dir = Composer.Directory();
+        if (provider === "github-copilot") return { name: "Copilot", dir, revision: connection.Version() };
         if (provider === "claude-agent") return { name: "Claude", dir };
         if (provider !== "openai") return null;
         const query = dir ? "?location%5Bdirectory%5D=" + Server.EncodeUri(dir) : "";
@@ -202,10 +235,11 @@ module.exports = plugin.defineWindow((ctx) => {
         at: "sidebar.footer",
         render: (view) => {
             const active = subscriptionSelected();
-            if (selected?.name !== active?.name || selected?.dir !== active?.dir) {
+            if (selected?.name !== active?.name || selected?.dir !== active?.dir || selected?.revision !== active?.revision) {
                 selected = active;
                 program = "codex";
                 rows = [];
+                changed.Fire();
                 task.defer(() => {
                     if (Popover.IsOpen("limits")) Popover.Close();
                     if (selected) return refresh();
@@ -215,7 +249,7 @@ module.exports = plugin.defineWindow((ctx) => {
             if (!selected) return null;
             return view.Memo("meter", changed.Version(), () => {
                 if (!rows.length) return null;
-                const summary = rows.map((row) => row.name + " " + row.used + "% used").join(", ");
+                const summary = rows.map((row) => row.name + " " + row.value + " used").join(", ");
                 return ui.row({
                     w: "full", px: 2, py: 6, gap: 6, align: "center",
                     role: "button", label: selected.name + " limits, " + summary, help: "View limits and reset times",
@@ -242,14 +276,15 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.text(selected?.name + " usage", { size: 13, weight: "medium", color: "text-chrome" }),
             ...rows.map((row) => ui.col({ w: "full", gap: 3 }, [
                 figure(row),
+                row.detail && ui.text(row.detail, { size: 12, color: "text-muted" }),
                 row.reset > 0 && ui.text("Resets " + I18n.Date(row.reset, "monthDayTime"), { size: 12, color: "text-muted" }),
             ])),
-            ui.text((selected?.name === "Claude" ? "Claude Code" : "Local Codex") + " · Updated " + I18n.Date(lastRead, "time"), { size: 11, color: "text-muted" }),
+            ui.text((selected?.name === "Copilot" ? "GitHub Copilot" : selected?.name === "Claude" ? "Claude Code" : "Local Codex") + " · Updated " + I18n.Date(lastRead, "time"), { size: 11, color: "text-muted" }),
             ui.row({
                 w: "full", role: "button", key: "manage", radius: 4, py: 4, hover: "surface-hover",
                 onPress: () => {
                     Popover.Close();
-                    System.OpenExternal(selected?.name === "Claude" ? "https://claude.ai/settings/usage" : "https://chatgpt.com/settings/usage");
+                    System.OpenExternal(selected?.name === "Copilot" ? "https://github.com/settings/copilot" : selected?.name === "Claude" ? "https://claude.ai/settings/usage" : "https://chatgpt.com/settings/usage");
                 },
             }, [ui.text("Manage usage", { color: "text-interactive", size: 12 })]),
         ])),

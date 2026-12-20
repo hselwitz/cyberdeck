@@ -1,6 +1,7 @@
 import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
 import type { SessionRequestKind, SessionTitle } from "@opencode/plugin/effect/session"
 import { isRecord } from "@opencode/util/record"
+import { Rpc } from "@opencode/schema/rpc"
 import { Clock, Effect, Option, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { IntegrationConnection } from "../../integration/connection.js"
@@ -45,6 +46,59 @@ const User = Schema.Struct({
     }),
   ),
 })
+const BudgetWindow = Schema.Struct({
+  period: Schema.Literals(["Monthly credits", "Weekly", "Session"]),
+  used: Schema.Number,
+  total: Schema.optional(Schema.Number),
+  consumed: Schema.optional(Schema.Number),
+  reset: Schema.Number,
+})
+const BudgetRpc = Rpc.define({
+  id: "cyberdeck.copilot",
+  methods: {
+    limits: {
+      input: Schema.toStandardSchemaV1(Schema.Struct({})),
+      output: Schema.toStandardSchemaV1(Schema.Array(BudgetWindow)),
+    },
+  },
+  events: {},
+})
+// GitHub returns credit counts as strings on some plans.
+const Count = Schema.Union([Schema.Finite, Schema.NumberFromString])
+const CreditResponse = Schema.Struct({
+  token_based_billing: Schema.Boolean,
+  quota_reset_date_utc: Schema.optional(Schema.NullOr(Schema.String)),
+  quota_reset_date: Schema.optional(Schema.NullOr(Schema.String)),
+  quota_snapshots: Schema.Struct({
+    premium_interactions: Schema.Struct({
+      unlimited: Schema.optional(Schema.Boolean),
+      entitlement: Count,
+      percent_remaining: Schema.optional(Schema.Finite),
+      quota_remaining: Schema.optional(Schema.NullOr(Count)),
+      remaining: Schema.optional(Schema.NullOr(Count)),
+      quota_reset_at: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  }),
+})
+
+export function copilotMonthlyBudget(response: unknown) {
+  const info = Option.getOrUndefined(Schema.decodeUnknownOption(CreditResponse)(response))
+  if (!info?.token_based_billing) return null
+  const quota = info.quota_snapshots.premium_interactions
+  const total = quota.entitlement
+  if (quota.unlimited || !Number.isFinite(total) || total <= 0) return null
+  const remaining = quota.quota_remaining ?? quota.remaining
+  const consumed = remaining != null && remaining >= 0 && remaining <= total ? total - remaining : undefined
+  const used =
+    quota.percent_remaining !== undefined
+      ? 100 - quota.percent_remaining
+      : consumed !== undefined
+        ? (100 * consumed) / total
+        : undefined
+  if (used === undefined || used < 0 || used > 100) return null
+  const reset = Date.parse(quota.quota_reset_at || info.quota_reset_date_utc || info.quota_reset_date || "") || 0
+  return { period: "Monthly credits" as const, used, consumed, total, reset }
+}
 const decodeUser = Schema.decodeUnknownOption(User)
 const AutoRoute = Schema.Struct({
   session_token: Schema.String,
@@ -171,6 +225,66 @@ export const GithubCopilotPlugin = define({
     const providers = yield* Provider.Service
     const cache = yield* SharedCache.Service
     const http = yield* HttpClient.HttpClient
+    let recent: { token: string; windows: (typeof BudgetWindow.Type)[] } | undefined
+    yield* ctx.session.hook(
+      "http.response",
+      (event) =>
+        Effect.sync(() => {
+          const token =
+            event.request.headers.get("x-api-key") ??
+            event.request.headers.get("authorization")?.replace(/^Bearer\s+/i, "")
+          if (!token) return
+          const windows = (["Weekly", "Session"] as const).flatMap((period) => {
+            const fields = new URLSearchParams(
+              event.response.headers.get("x-usage-ratelimit-" + period.toLowerCase()) ?? "",
+            )
+            const remaining = fields.get("rem")?.trim()
+            const used = 100 - Number(remaining)
+            const reset = Date.parse(fields.get("rst") ?? "")
+            if (
+              !remaining ||
+              fields.get("ent") === "-1" ||
+              !Number.isFinite(used) ||
+              used < 0 ||
+              used > 100 ||
+              !Number.isFinite(reset)
+            )
+              return []
+            return [{ period, used, reset }]
+          })
+          recent = { token, windows }
+        }),
+      { providerID: Provider.ID.githubCopilot },
+    )
+    yield* ctx.rpc
+      .register(BudgetRpc, {
+        limits: () =>
+          Effect.gen(function* () {
+            const { credential } = yield* activeCredential(ctx, "github-copilot")
+            const token = copilotToken(credential)
+            if (!token) return []
+            const domain = credential?.type === "oauth" ? credential.metadata?.enterpriseUrl : undefined
+            const monthly = yield* HttpClient.filterStatusOk(http)
+              .execute(
+                HttpClientRequest.get(userURL(typeof domain === "string" ? domain : undefined)).pipe(
+                  HttpClientRequest.setHeaders({
+                    Accept: "application/json",
+                    Authorization: `Bearer ${token}`,
+                    "User-Agent": App.useragent(ctx.app),
+                    "X-GitHub-Api-Version": userApiVersion,
+                  }),
+                ),
+              )
+              .pipe(
+                Effect.flatMap((response) => response.json),
+                Effect.map(copilotMonthlyBudget),
+                Effect.timeout("5 seconds"),
+                Effect.orElseSucceed(() => null),
+              )
+            return [...(monthly ? [monthly] : []), ...(recent?.token === token ? recent.windows : [])]
+          }),
+      })
+      .pipe(Effect.orDie)
     const outbound = yield* FetchHttpClient.Fetch
     // Each Session keeps the model Copilot's Auto router picked until its token nears expiry, the Session is compacted,
     // its Auto tier changes or the account changes. The token unlocks the pick and its Auto discount; Copilot rejects it
