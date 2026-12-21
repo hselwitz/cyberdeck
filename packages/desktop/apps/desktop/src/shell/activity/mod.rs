@@ -2,6 +2,7 @@
 //! models. Navigation scope only filters where that projection is displayed.
 mod center;
 mod detail;
+mod request;
 mod runs;
 
 use crate::App;
@@ -26,6 +27,11 @@ pub(crate) fn register(builder: &mut KernelBuilder<App>) {
         CommandEntry::<App>::new(center::COMMAND, "Show activity", crate::commands::order::ACTIVITY, center::toggle)
             .keybind("mod+shift+i")
             .when(|s| !s.settings_open()),
+    );
+    builder.add_command(
+        CommandEntry::<App>::new(center::NEXT, "Go to the next waiting agent", crate::commands::order::NEXT_WAITING, center::next_waiting)
+            .keybind("mod+shift+j")
+            .when(|s| !s.settings_open() && center::any_waiting(s)),
     );
     builder.register_overlay(
         OverlayRegistration::<App>::new(center::OVERLAY)

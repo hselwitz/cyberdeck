@@ -766,8 +766,11 @@ pub fn collect_input(s: &App) -> ViewInput {
 
     let selected = resolve_selected_with(s, &here, show_subagents, &server_included);
 
+    let marks = s.marks_snapshot();
+    let waiting = if scope.is_some() { super::scope::waiting(&marks) } else { FxHashSet::default() };
     sessions.retain(|row| {
-        scope.is_none_or(|w| w.matches(&row.directory, row.project_id.as_deref()))
+        (scope.is_none_or(|w| w.matches(&row.directory, row.project_id.as_deref()))
+            || waiting.contains(s.root_of(&row.id)))
             && !crate::plugin_host::services::session::owners::is_hidden(s, &row.id)
     });
     for row in &mut sessions {

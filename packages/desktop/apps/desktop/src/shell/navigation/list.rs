@@ -237,7 +237,7 @@ pub fn view(s: &App, p: &Pal) -> El {
     // Touch project-icon cache up front so region tracking sees icon arrivals while rows build lazily.
     let _ = &*s.appearance_state.icons;
     let (input, list_view) = super::cached_view(s);
-    let scoped = super::scope::active(s).is_some();
+    let scope = super::scope::active(s);
     let settings = &s.settings.new_navigation;
     let shown = Shown::of(settings, input.servers.len());
 
@@ -310,9 +310,9 @@ pub fn view(s: &App, p: &Pal) -> El {
                             super::view_model::Row::Session(sr) => Some(sr.depth),
                             super::view_model::Row::Draft(_) => None,
                         });
-                        let under_project = scoped || matches!(section.heading, Some(SectionHeading::Project { .. }));
-                        let under_server = matches!(section.heading, Some(SectionHeading::Server { .. }));
                         let r = &section.rows[row_idx];
+                        let under_project = super::scope::covers(scope, r) || matches!(section.heading, Some(SectionHeading::Project { .. }));
+                        let under_server = matches!(section.heading, Some(SectionHeading::Server { .. }));
                         let gap = if first_row && header.is_none() { 0.0 } else { ROW_GAP };
                         first_row = false;
                         let h = match r {

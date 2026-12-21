@@ -1,4 +1,5 @@
 //! Global within the selected service, independent of project and tab visibility.
+use super::request::{self, Answer};
 use super::{Activity, for_row, outcome};
 use crate::App;
 use crate::palette::Pal;
@@ -8,11 +9,11 @@ use opencode_ui::style::{CAPTION, TELEMETRY};
 use opencode_kernel::{AppOverlays, Slot};
 use opencode_kit::model::SessionInfo;
 use opencode_ui::focus::FocusExt;
-use opencode_kit::model::Pending;
 use rune::{Color, Cx, El, Icon, Key, KeyEvent, TextStyle, Tracked, Tx, col, el, icon, row, spacer, text};
 use rustc_hash::FxHashSet;
 
 pub(super) const COMMAND: &str = "cyberdeck.activity";
+pub(super) const NEXT: &str = "cyberdeck.activity.next";
 pub(super) const OVERLAY: &str = "overlay.cyberdeck.activity";
 pub(super) static CENTER: Slot<Center> = Slot::new();
 const LIST: &str = "deck-activity-scroll";
@@ -41,22 +42,34 @@ pub(super) enum Center {
     Open {
         selected: Option<String>,
         restore: Option<String>,
+        /// When an answer last moved the selection on to another run (`App::now_ms`).
+        moved: i64,
     },
 }
 
 enum Event {
     Open { selected: Option<String>, restore: Option<String> },
     Select(String),
+    /// A request was answered, so the selection moves on to the next run waiting, if any.
+    Answered { next: Option<String>, at: i64 },
     Close,
 }
 
 impl Center {
     fn step(&mut self, event: Event) -> Option<String> {
         match event {
-            Event::Open { selected, restore } => *self = Self::Open { selected, restore },
+            Event::Open { selected, restore } => *self = Self::Open { selected, restore, moved: 0 },
             Event::Select(id) => {
                 if let Self::Open { selected, .. } = self {
                     *selected = Some(id);
+                }
+            }
+            Event::Answered { next, at } => {
+                if let Self::Open { selected, moved, .. } = self {
+                    *moved = at;
+                    if next.is_some() {
+                        *selected = next;
+                    }
                 }
             }
             Event::Close => {
@@ -94,9 +107,42 @@ pub(super) fn close(s: &mut App, tx: &mut Tx) {
     }
 }
 
-fn open(s: &mut App, id: &str, tx: &mut Tx) {
+pub(super) fn open(s: &mut App, id: &str, tx: &mut Tx) {
     dismiss(s, tx);
     s.open(id, tx);
+}
+
+/// Answers run `root`'s request `id`, and moves on to the run waiting after it.
+pub(super) fn answer(s: &mut App, root: &str, id: &str, answer: Answer) {
+    let waiting = waiting(s);
+    if !request::send(s, root, id, answer) {
+        return;
+    }
+    let after = waiting.iter().position(|run| run == root).map_or(0, |at| at + 1);
+    let next = waiting[after..].iter().chain(&waiting[..after]).find(|run| *run != root).cloned();
+    let at = *s.now_ms;
+    s.kernel.slots.get_mut(&CENTER).step(Event::Answered { next, at });
+}
+
+/// The runs waiting for you, longest first.
+fn waiting(s: &App) -> Vec<String> {
+    entries(s).iter().take_while(|item| item.group == Group::Attention).map(|item| item.id.to_owned()).collect()
+}
+
+/// Opens the run that has waited longest, or the one after the run already open.
+pub(super) fn next_waiting(s: &mut App, tx: &mut Tx) {
+    let runs = waiting(s);
+    let here = s.active_session_id().map(|id| s.root_of(id));
+    let after = runs.iter().position(|run| Some(run.as_str()) == here).map_or(0, |at| at + 1);
+    let Some(next) = runs.get(after).or(runs.first()).cloned() else { return };
+    if matches!(s.kernel.slots.untracked(&CENTER), Center::Open { .. }) {
+        dismiss(s, tx);
+    }
+    s.open(&next, tx);
+}
+
+pub(super) fn any_waiting(s: &App) -> bool {
+    s.marks_snapshot().live_roots().any(|(_, waiting)| waiting)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -163,9 +209,26 @@ fn index(items: &[Item<'_>], selected: &Option<String>) -> usize {
 }
 
 pub(super) fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let Center::Open { selected, .. } = s.kernel.slots.untracked(&CENTER) else { return false };
+    let Center::Open { selected, moved, .. } = s.kernel.slots.untracked(&CENTER) else { return false };
     if ev.key == Key::Escape {
         close(s, tx);
+        return true;
+    }
+    if let Key::Text(typed) = &ev.key {
+        let Some(reply) = request::answer_for(typed) else { return false };
+        let items = entries(s);
+        let root = items.get(index(&items, selected)).filter(|item| item.group == Group::Attention).map(|item| item.id);
+        let asked = root.and_then(|root| {
+            let id = request::of(s, root)?.id;
+            request::settled(s, id, *moved).then(|| (root.to_owned(), id.to_owned()))
+        });
+        if let Some((root, id)) = asked {
+            answer(s, &root, &id, reply);
+            if let Center::Open { selected: Some(next), .. } = s.kernel.slots.untracked(&CENTER) {
+                tx.scroll_into_view_in(LIST, format!("activity-{next}"));
+            }
+            tx.instant();
+        }
         return true;
     }
     if !matches!(ev.key, Key::Up | Key::Down | Key::Home | Key::End | Key::Enter | Key::Tab) {
@@ -259,9 +322,9 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
     };
     button.children((live > 0).then(|| {
         let count = if compact || crate::view::sidebar::effective_w(s) < 188.0 {
-            live.to_string()
-        } else if needed > 0 && crate::view::sidebar::effective_w(s) >= 226.0 {
-            format!("{live} live · {needed} waiting")
+            if needed > 0 { needed.to_string() } else { live.to_string() }
+        } else if needed > 0 {
+            format!("{needed} waiting")
         } else {
             format!("{live} live")
         };
@@ -291,20 +354,7 @@ fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
         Some(crate::shell::navigation::row::short_age(s.now_minute_ms(), item.time))
     };
     let needs = matches!(activity, Activity::NeedsYou { .. });
-    // A permission this row can answer in place: not an automation's, which asks something else.
-    let request = needs
-        .then(|| s.family_requests(item.id).0)
-        .flatten()
-        .and_then(|rid| s.pending.iter().find(|pending| pending.id() == rid));
-    let ask = match request {
-        Some(Pending::Permission { resources, .. }) => resources.first().map(String::as_str),
-        _ => None,
-    };
-    let detail = match (summary, ask) {
-        (Some(summary), _) => summary.text.clone(),
-        (None, Some(ask)) => format!("{} · {ask}", activity.label()),
-        (None, None) => activity.label().to_owned(),
-    };
+    let detail = summary.map_or_else(|| activity.label().to_owned(), |summary| summary.text.clone());
     let label = format!("{context} · {title} · {detail}");
     let tint = if needs { session_view::palette::over(p.bg_base, p.warning, 0.07) } else { Color::TRANSPARENT };
     let base = row()
@@ -317,7 +367,6 @@ fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
         .gap(14.0)
         .px(16.0)
         .py(if activity.live() { 9.0 } else { 7.0 })
-        .center_y()
         .fill(if selected { p.layer2 } else { tint })
         .hover(p.hover)
         .press(p.pressed)
@@ -328,6 +377,8 @@ fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
         })
         .children(needs.then(|| el().key("edge").absolute(0.0, 0.0).w(2.0).h_full().fill(p.warning).a11y_hidden()))
         .child(el().size(16.0, 16.0).a11y_hidden().child(crate::icons::badge_at(s, p, project, context, 16.0)));
+    // A request stands as tall as it reads, so its row hangs from its first line.
+    let base = if needs { base.items_start() } else { base.center_y() };
     let clock = time.map(|time| row().w(40.0).child(spacer()).child(text(time).font(CLOCK).color(p.faint)));
     if !activity.live() {
         let viewed = item.info.is_some_and(|info| !info.unread());
@@ -363,56 +414,12 @@ fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
                 .child(text(context.to_owned()).font(STEP).color(p.muted).shrink().min_w(0.0).truncate_fade())
                 .child(text(title).font(UI_MED).color(p.text).grow(1.0).shrink().min_w(0.0).truncate_fade()),
         )
-        .child(text(detail).font(STEP).color(if needs { p.warning } else { p.muted }).w_full().truncate_fade());
+        .child(text(detail).font(STEP).color(if needs { p.warning } else { p.muted }).w_full().truncate_fade())
+        .children(needs.then(|| request::of(s, item.id)).flatten().map(|ask| request::view(s, p, item.id, &ask, selected)));
     let trace = (!needs)
         .then(|| super::trace(s, crate::servers::runtime::active(s), item.id).and_then(|trace| super::trace_view(p, &trace, true)))
         .flatten();
-    let allow = match request {
-        Some(Pending::Permission { id: rid, automation: None, .. }) => Some(allow_once(p, rid)),
-        _ => None,
-    };
-    let open_key = needs.then(|| {
-        row()
-            .key(format!("activity-open-{id}"))
-            .role("button")
-            .label_static("Open")
-            .h(26.0)
-            .px(10.0)
-            .gap(8.0)
-            .center_y()
-            .border(1.0, p.border)
-            .focus_inset(p)
-            .hover(p.hover)
-            .press(p.pressed)
-            .preserve_focus_on_press(true)
-            .on_press(move |s: &mut App, tx: &mut Tx| open(s, &id, tx))
-            .child(text("Open").font(STEP).color(p.text))
-            .child(text("⏎").font(STEP).color(p.faint))
-    });
-    base.child(words).children(trace).children(allow).children(open_key).children(clock)
-}
-
-/// The Needs you row's own answer to permission `rid`, as the permission dock's Allow once is.
-/// Its face is cut as a whole shape, since the row's fill behind it changes as it's hovered and
-/// selected, so it has no hover fill of its own to paint a square corner under the cut.
-fn allow_once(p: &Pal, rid: &str) -> El {
-    const W: f32 = 86.0;
-    let rid = rid.to_owned();
-    let label = opencode_i18n::t!("ui.permission.allowOnce");
-    row()
-        .key(format!("activity-allow-{rid}"))
-        .role("button")
-        .label(label.to_string())
-        .size(W, 26.0)
-        .center()
-        .focus_inset(p)
-        .shape(opencode_ui::chassis::chamfered([W, 26.0], p.q.submit))
-        .preserve_focus_on_press(true)
-        .on_press(move |s: &mut App, tx: &mut Tx| {
-            s.reply_permission(&rid, "once");
-            tx.instant();
-        })
-        .child(text(label.to_string()).font(STEP).color(p.q.submit_text).truncate_fade())
+    base.child(words).children(trace).children(clock)
 }
 
 /// The header's gauge: a segment per live run, the waiting ones first in the warning ink.
@@ -436,9 +443,9 @@ fn heading(p: &Pal, group: Group, count: usize) -> El {
         .child(text(count).font(CAPTION).color(p.faint))
 }
 
-fn footer(s: &App, p: &Pal) -> El {
-    let hint = |key: &'static str, word: &'static str| {
-        row().gap(6.0).center_y().child(text(key).font(CAPTION).color(p.text)).child(text(word).font(CAPTION).color(p.faint))
+fn footer(s: &App, p: &Pal, selected: Option<&Item<'_>>) -> El {
+    let hint = |key: &str, word: &'static str| {
+        row().gap(6.0).center_y().child(text(key.to_owned()).font(CAPTION).color(p.text)).child(text(word).font(CAPTION).color(p.faint))
     };
     row()
         .key("activity-keys")
@@ -449,6 +456,14 @@ fn footer(s: &App, p: &Pal) -> El {
         .center_y()
         .a11y_hidden()
         .child(hint("↑↓", "MOVE"))
+        .children(
+            selected
+                .filter(|item| item.group == Group::Attention)
+                .and_then(|item| request::of(s, item.id))
+                .into_iter()
+                .flat_map(|ask| ask.keys())
+                .map(|(key, word)| hint(&key, word)),
+        )
         .child(hint("⏎", "OPEN"))
         .child(hint("ESC", "BACK TO WORK"))
         .child(spacer())
@@ -515,7 +530,7 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
             .child(el().h(1.0).w_full().fill(p.border_muted))
             .child(session_view::scroller::scroller(LIST).build::<App>(p, viewport, list))
             .child(el().h(1.0).w_full().fill(p.border_muted))
-            .child(footer(s, p)),
+            .child(footer(s, p, items.get(selected))),
     );
     let panel = col()
         .key(PANEL)

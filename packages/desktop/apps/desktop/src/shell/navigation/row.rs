@@ -79,7 +79,8 @@ pub(super) fn render_section_rows(
     servers: &[NavServer],
     actions: &[RowAction],
 ) -> El {
-    let under_project = super::scope::active(s).is_some() || matches!(sec.heading, Some(SectionHeading::Project { .. }));
+    let scope = super::scope::active(s);
+    let project_heading = matches!(sec.heading, Some(SectionHeading::Project { .. }));
     let under_server = matches!(sec.heading, Some(SectionHeading::Server { .. }));
     let size = sec.rows.len();
     let mut list = col().w_full().gap(ROW_GAP).growth(GrowthSpec { spring: GLIDE, ..GrowthSpec::default() });
@@ -88,6 +89,7 @@ pub(super) fn render_section_rows(
             Row::Session(sr) => Some(sr.depth),
             Row::Draft(_) => None,
         });
+        let under_project = project_heading || super::scope::covers(scope, r);
         let row_el = render_row(s, p, r, selected == Some(r.selection_key()), next_depth, idx + 1, size, shown, servers, under_project, under_server, actions);
         list = list.child(slot(s, el().key(r.vkey(&sec.id)).w_full().child(row_el)));
     }
