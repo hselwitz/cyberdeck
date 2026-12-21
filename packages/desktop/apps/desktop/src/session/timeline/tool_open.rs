@@ -299,7 +299,7 @@ fn destination(s: &App, session: &str, file: &session_view::ChangedFile) -> Opti
 
 /// The file row has its own disclosure. Its sibling menu opens the current workspace file,
 /// including when the displayed patch is historical. Keep resolution and disk I/O off render.
-pub fn file_actions(s: &App, p: &Pal, session: &str, file: session_view::ChangedFile, row: &str) -> Option<El> {
+pub fn file_actions(s: &App, p: &Pal, session: &str, file: session_view::ChangedFile, row: &str) -> Option<(El, f32)> {
     use crate::popup::{self, Item, Menu};
     use opencode_i18n::t;
     use opencode_ui::focus::FocusExt;
@@ -384,7 +384,8 @@ pub fn file_actions(s: &App, p: &Pal, session: &str, file: session_view::Changed
             }
         });
     });
-    Some(rune::row().center_y().children(direct).child(menu))
+    let width = if direct.is_some() { 52.0 } else { 24.0 };
+    Some((rune::row().center_y().gap(4.0).children(direct).child(menu), width))
 }
 
 fn can_reveal(s: &App, session: &str, path: &str) -> bool {

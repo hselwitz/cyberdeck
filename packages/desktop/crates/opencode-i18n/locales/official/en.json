@@ -2845,6 +2845,7 @@
   "ui.sessionTurn.diffs.failed": "Diff unavailable",
   "ui.sessionTurn.diffs.more": "+{{count}} more files",
   "ui.sessionTurn.diffs.retry": "Retry",
+  "ui.sessionTurn.diffs.review": "Review →",
   "ui.sessionTurn.diffs.showAll": "Show all",
   "ui.sessionTurn.diffs.showLess": "Show less",
   "ui.sessionTurn.error.addCredits": "Add credits",

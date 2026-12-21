@@ -184,6 +184,12 @@ impl session_view::TimelineHost for App {
     fn turn_diff(&self, session: &str, from: &str) -> session_view::turn_diff::State<'_> {
         state::turn_diff(self, session, from)
     }
+    fn can_review_turn(&self, session: &str) -> bool {
+        self.active_session_id() == Some(session) && self.route_supports_review()
+    }
+    fn review_turn(&mut self, session: &str, path: &str, tx: &mut Tx) {
+        self.open_review_for_session(session, Some(crate::review::ChangeMode::Git), None, Some(path), None, tx);
+    }
     fn retry_turn_diff(&mut self, session: &str, from: &str) {
         self.turn_diffs.retry(session, from);
     }
@@ -533,7 +539,7 @@ impl session_view::TimelineHost for App {
         let _paused = rune::tracked::Paused::new();
         tool_open::action(self, p, session, call)
     }
-    fn changed_file_actions(&self, p: &palette::Pal, session: &str, file: session_view::ChangedFile, row: &str) -> Option<rune::El> {
+    fn changed_file_actions(&self, p: &palette::Pal, session: &str, file: session_view::ChangedFile, row: &str) -> Option<(rune::El, f32)> {
         tool_open::file_actions(self, p, session, file, row)
     }
     fn tool_row_action_version(&self, id: &str) -> u64 {

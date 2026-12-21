@@ -427,8 +427,9 @@ pub trait TimelineHost: Sized + 'static {
     fn tool_row_action(&self, _p: &palette::Pal, _session: &str, _call: &tools::Call) -> Option<El> {
         None
     }
-    /// An optional 24 pt menu button for a non-deleted inline edit or Changed files row.
-    fn changed_file_actions(&self, _p: &palette::Pal, _session: &str, _file: ChangedFile, _row: &str) -> Option<El> {
+    /// Optional buttons for a non-deleted inline edit or Changed files row, with their width
+    /// (24 pt for each button, 4 between them) so the row keeps its counts clear of them.
+    fn changed_file_actions(&self, _p: &palette::Pal, _session: &str, _file: ChangedFile, _row: &str) -> Option<(El, f32)> {
         None
     }
     /// Included in a tool row's memo key: what [`Self::tool_row_action`] shows for call `id` can
@@ -633,6 +634,9 @@ pub trait TimelineHost: Sized + 'static {
     }
     /// Loads that diff again after a failure.
     fn retry_turn_diff(&mut self, _session: &str, _from: &str) {}
+    /// Changed files offers Review, which opens the session's changes at `path`.
+    fn can_review_turn(&self, _session: &str) -> bool { false }
+    fn review_turn(&mut self, _session: &str, _path: &str, _tx: &mut Tx) {}
     /// Fallback content for a script file change that arrived without an inline `patch`.
     /// When `request_load` is true (the row is expanded) and the file is not yet loaded, the host
     /// may queue an async read and return [`ScriptFileFallback::Loading`].

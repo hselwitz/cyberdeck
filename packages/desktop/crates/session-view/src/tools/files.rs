@@ -531,7 +531,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
     let actions = target.and_then(|file| s.changed_file_actions(p, cx.session, file, &row_key));
     let marks = row()
         .key("marks")
-        .pl(if actions.is_some() { 30.0 } else { 0.0 })
+        .pl(actions.as_ref().map_or(0.0, |(_, w)| w + 6.0))
         .h_full()
         .center_y()
         .child(icon(&rune_theme_opencode::icons::CHEVRON_GRABBER_VERTICAL, 16.0).key("grabber").mr(-4.0).color(p.text));
@@ -571,7 +571,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
     if open {
         header = header.sticky_top(cx.sticky);
     }
-    let header = header.child(trigger).children(actions.map(|button| button.pin(None, Some(4.0), Some(31.0), None)));
+    let header = header.child(trigger).children(actions.map(|(button, _)| button.pin(None, Some(4.0), Some(31.0), None)));
     // A key holds no `/`, which separates the parts of a path.
     let mut out = col().key(format!("item-{}", shown.replace(['/', '\\'], ":"))).w_full();
     if shape.overlap {

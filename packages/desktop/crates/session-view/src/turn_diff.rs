@@ -473,7 +473,14 @@ pub(crate) fn view_state<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &st
         head = head.child(text(opencode_i18n::t!("ui.sessionTurn.diffs.failed")).key("turn-diff-error").font(NOTE).color(p.faint).truncate().shrink().min_w(0.0));
     }
     let overflow = ready.as_ref().is_some_and(|(_, summary)| summary.unique > LIMIT);
-    if failed || overflow {
+    // Review opens the session's changes at the run's first file.
+    let first = ready.as_ref().and_then(|(_, summary)| summary.first_paths().first().copied()).or(files.first().map(String::as_str));
+    let review = first.filter(|_| s.can_review_turn(session)).map(|path| {
+        let (session, path) = (session.to_owned(), path.to_owned());
+        text(opencode_i18n::t!("ui.sessionTurn.diffs.review")).key("turn-diff-review").role("button").label_static(opencode_i18n::t!("ui.sessionTurn.diffs.review")).font(ACTION).color(p.accent).radius(4.0).focus_default(p)
+            .on_press(move |s: &mut S, tx: &mut Tx| s.review_turn(&session, &path, tx))
+    });
+    if failed || overflow || review.is_some() {
         let (session, from) = (session.to_owned(), from.to_owned());
         let retry = failed.then(|| text(opencode_i18n::t!("ui.sessionTurn.diffs.retry")).key("turn-diff-retry").role("button").label_static(opencode_i18n::t!("ui.sessionTurn.diffs.retry")).font(ACTION).color(p.accent).radius(4.0).focus_default(p)
             .on_press(move |s: &mut S, tx: &mut Tx| {
@@ -484,7 +491,7 @@ pub(crate) fn view_state<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &st
             .on_press(move |s: &mut S, tx: &mut Tx| {
                 crate::disclosure::press_fold(s, tx, &show_all, &fold_key, &fold_key, 0.0);
             }));
-        head = head.child(rune::spacer()).child(row().gap(12.0).center_y().children(retry).children(more));
+        head = head.child(rune::spacer()).child(row().gap(12.0).center_y().children(retry).children(more).children(review));
     }
     let mut c = col().key("session-turn-diffs").w_full().gap(8.0).pt(pt).child(head);
     if let Some((d, summary)) = ready {
