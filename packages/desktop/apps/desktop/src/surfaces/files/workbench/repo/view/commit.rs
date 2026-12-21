@@ -1,8 +1,10 @@
-use super::super::{Origin, Pick, Scope, Selection, Stage, Subject, filter};
+use super::super::{Origin, Pick, Scope, Selection, Subject, filter};
 use super::{
-    Action, App, El, LABEL, META, Pal, Tx, band, chip, command, edit, note, primary, rule, state,
+    Action, App, El, LABEL, META, Pal, Tx, band, command, edit, note, primary, rule, start,
+    state,
 };
 use crate::pickers::PickerHost;
+use opencode_i18n::{plural, t};
 use opencode_ui::focus::FocusExt;
 use rune::{col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons;
@@ -20,21 +22,21 @@ pub(super) fn filter_button(p: &Pal, files: &[Pick], scope: &Scope) -> El {
             .any(|(checked, origin)| *checked && *origin != Origin::Session)
     });
     let hint = if active && outside {
-        "Show all changes and restore selections outside this session"
+        t!("ui.git.filter.restore")
     } else if active {
-        "Show all changes"
+        t!("ui.git.showAll")
     } else if outside {
-        "Limit this commit to this session. Other selections are kept for when you clear the filter."
+        t!("ui.git.filter.limit")
     } else {
-        "Show only changes matched to this session’s tools and editor saves"
+        t!("ui.git.filter.only")
     };
     row()
         .key("deck-this")
         .role("button")
         .checked(active)
-        .label(format!(
-            "This session, {count} {}",
-            if count == 1 { "file" } else { "files" }
+        .label(t!(
+            "ui.git.filter.label",
+            files = plural!("ui.git.files", count)
         ))
         .help(hint)
         .h(26.0)
@@ -52,7 +54,7 @@ pub(super) fn filter_button(p: &Pal, files: &[Pick], scope: &Scope) -> El {
         })
         .child(icon(&icons::SLIDERS, 14.0).color(if active { p.action } else { p.muted }))
         .child(
-            text("This session")
+            text(t!("ui.git.thisSession"))
                 .font(LABEL)
                 .color(if active { p.text } else { p.muted }),
         )
@@ -83,14 +85,16 @@ pub(in super::super::super) fn file_checkbox(
         checkbox(
             p,
             &format!("{prefix}-{idx}"),
-            format!(
-                "{path}, {count} of {total} {} selected for commit",
-                if total == 1 { "block" } else { "blocks" }
+            t!(
+                "ui.git.fileCheck",
+                path = path,
+                count = count,
+                blocks = plural!("ui.git.blocks", total)
             ),
             count,
             total,
         )
-        .help("Toggle all visible changes in this file")
+        .help(t!("ui.git.fileCheckHelp"))
         .on_press(move |s: &mut App, tx: &mut Tx| toggle(s, idx, None, tx)),
     )
 }
@@ -119,13 +123,15 @@ pub(in super::super::super) fn block_checkbox(
         return None;
     }
     let origin = match pick.origins[i] {
-        Origin::Session => "This session",
-        Origin::Review => "Needs review",
-        Origin::Other => "Change",
+        Origin::Session => t!("ui.git.thisSession"),
+        Origin::Review => t!("ui.git.origin.review"),
+        Origin::Other => t!("ui.git.origin.other"),
     };
-    let label = format!(
-        "{origin} · {path}, line {} · Include in commit",
-        part.at + 1
+    let label = t!(
+        "ui.git.blockCheck",
+        origin = origin,
+        path = path,
+        line = part.at + 1
     );
     Some(
         checkbox(
@@ -202,24 +208,15 @@ fn mark(p: &Pal, selected: usize, total: usize) -> El {
         }))
 }
 
-fn stage(s: &mut App, next: Stage, tx: &mut Tx) {
-    if let Selection::Ready { stage, .. } = &mut edit(s).selection {
-        *stage = next;
-        tx.focus_when_shown(
-            if next == Stage::Message {
-                "deck-subject"
-            } else {
-                "deck-prepare"
-            },
-            tx.focus_visible(),
-        );
-        tx.instant()
-    }
-}
-
-pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope, step: Stage) -> El {
+// The commit bar stays in place while blocks are picked, so the message,
+// the count and the Commit key are always in view together.
+pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope) -> El {
     let repo = state(s);
-    let mut panel = col().key("deck-commit-footer").w_full().child(rule(p));
+    let mut panel = col()
+        .key("deck-commit-footer")
+        .w_full()
+        .fill(p.layer1)
+        .child(rule(p));
     let (selected_files, count, eligible) = files.iter().map(|pick| pick.counts(scope)).fold(
         (0, 0, 0),
         |(n, count, total), (picked, available)| {
@@ -231,83 +228,51 @@ pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope, step: Stag
         },
     );
     if eligible == 0 {
-        return panel.child(note(p, "These changes require Terminal."));
+        return panel.child(note(p, t!("ui.git.terminalOnly")));
     }
     if matches!(scope, Scope::HistoryUnavailable) {
-        panel = panel.child(note(
-            p,
-            "Session history unavailable. Select changes manually.",
-        ));
+        panel = panel.child(note(p, t!("ui.git.historyUnavailable")));
     }
     let next = count != eligible;
-    let select = checkbox(
-        p,
-        "deck-select-visible",
-        if next {
-            "Select all blocks in this scope"
-        } else {
-            "Clear selection"
-        }
-        .to_owned(),
-        count,
-        eligible,
-    )
-    .help(if next {
-        "Select all blocks in this scope"
+    let toggle = if next {
+        t!("ui.git.selectAll")
     } else {
-        "Clear selection"
-    })
-    .on_press(move |s: &mut App, tx: &mut Tx| {
-        let repo = edit(s);
-        if let Selection::Ready { scope, files, .. } = &mut repo.selection {
-            for pick in files.iter_mut().filter(|p| !p.file.unsupported) {
-                for (checked, origin) in pick.checked.iter_mut().zip(&pick.origins) {
-                    if scope.includes(*origin) {
-                        *checked = next;
+        t!("ui.git.clearSelection")
+    };
+    let select = checkbox(p, "deck-select-visible", toggle.to_owned(), count, eligible)
+        .help(toggle)
+        .on_press(move |s: &mut App, tx: &mut Tx| {
+            let repo = edit(s);
+            if let Selection::Ready { scope, files } = &mut repo.selection {
+                for pick in files.iter_mut().filter(|p| !p.file.unsupported) {
+                    for (checked, origin) in pick.checked.iter_mut().zip(&pick.origins) {
+                        if scope.includes(*origin) {
+                            *checked = next;
+                        }
                     }
                 }
+                repo.selection_changed();
+                filter::redraw(s);
+                tx.instant()
             }
-            repo.selection_changed();
-            filter::redraw(s);
-            tx.instant()
-        }
-    });
-    let summary = format!(
-        "{count} {} in {selected_files} {}",
-        if count == 1 { "block" } else { "blocks" },
-        if selected_files == 1 { "file" } else { "files" }
-    );
+        });
     let total = text(if count == 0 {
-        "Select blocks to commit".into()
+        t!("ui.git.selectBlocks").to_owned()
     } else {
-        summary
+        t!(
+            "ui.git.selected",
+            blocks = plural!("ui.git.blocks", count),
+            files = plural!("ui.git.files", selected_files)
+        )
     })
     .font(META)
-    .color(p.text)
+    .color(if count == 0 { p.muted } else { p.text })
     .min_w(0.0)
     .truncate_fade();
-    if step == Stage::Review {
-        let mut foot = band(p)
-            .h(42.0)
-            .px(10.0)
-            .child(select)
-            .child(total)
-            .child(spacer());
-        if count > 0 {
-            foot = foot.child(
-                // Cut at 45° over the band's `layer1`, as the composer's send key is.
-                primary(p, "deck-prepare", "Prepare commit…")
-                    .corners([0.0, 6.0, 6.0, 6.0])
-                    .child(opencode_ui::chassis::chamfer(p.layer1, None, 0.0))
-                    .on_press(|s: &mut App, tx: &mut Tx| stage(s, Stage::Message, tx)),
-            );
-        }
-        return panel.child(foot);
-    }
     let field = session_view::style::field(&repo.message, LABEL)
         .key("deck-subject")
-        .label("Commit message")
-        .placeholder("Enter a commit message", p.muted)
+        .label(t!("ui.git.message"))
+        .placeholder(t!("ui.git.messagePlaceholder"), p.muted)
         .color(p.text)
         .selection_style(p.field_selection)
         .grow(1.0)
@@ -316,85 +281,81 @@ pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope, step: Stag
         .on_input_change(|s: &mut App, tx: &mut Tx| {
             edit(s).source = Subject::Manual;
             tx.instant()
+        })
+        .on_submit(|s: &mut App, tx: &mut Tx| {
+            if ready(s) {
+                start(s, Action::Commit, tx)
+            }
         });
     let model = s.selection().model;
     let target = if model.provider.is_empty() || model.id.is_empty() {
-        "the default model".to_owned()
+        t!("ui.git.defaultModel").to_owned()
     } else {
         format!("{}/{}", model.provider, model.id)
     };
     let blank = repo.message.text.trim().is_empty();
-    let mut actions = band(p).h(40.0).px(10.0).child(spacer());
-    if blank {
-        actions = actions
-            .child(
-                command(
-                    p,
-                    "deck-auto-commit",
-                    "Auto commit",
-                    false,
-                    Action::Generate(true),
-                )
-                .help("Generate a message and commit locally in one step"),
-            )
-            .child(command(
-                p,
-                "deck-generate",
-                "Generate message",
-                true,
-                Action::Generate(false),
-            ));
+    let generate = command(
+        p,
+        "deck-generate",
+        if matches!(repo.source, Subject::Generated) {
+            t!("ui.git.regenerate")
+        } else {
+            t!("ui.git.generate")
+        },
+        false,
+        Action::Generate(false),
+    )
+    .help(t!("ui.git.generateHelp", model = target));
+    let deck = opencode_ui::style::cyberdeck(p);
+    let message = row()
+        .w_full()
+        .h(36.0)
+        .pl(9.0)
+        .pr(5.0)
+        .gap(6.0)
+        .radius(if deck { 0.0 } else { 6.0 })
+        .border(1.0, p.border_muted)
+        .center_y()
+        .fill(p.bg_base)
+        .child(field)
+        .children((count > 0).then_some(generate));
+    // Cut at 45° over the bar's `layer1`, as the composer's send key is.
+    let commit = primary(p, "deck-commit", t!("ui.git.commit"))
+        .corners([0.0, 6.0, 6.0, 6.0])
+        .child(opencode_ui::chassis::chamfer(p.layer1, None, 0.0))
+        .help(t!("ui.git.commitHelp"));
+    let commit = if count > 0 && !blank {
+        commit.on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Commit, tx))
     } else {
-        actions = actions
-            .child(
-                command(
-                    p,
-                    "deck-generate",
-                    if matches!(repo.source, Subject::Generated) {
-                        "Regenerate"
-                    } else {
-                        "Generate message"
-                    },
-                    false,
-                    Action::Generate(false),
-                )
-                .help("Replace this message with a generated one"),
-            )
-            .child(command(
+        commit.disabled(true).opacity(0.45)
+    };
+    let mut foot = band(p)
+        .h(42.0)
+        .px(10.0)
+        .gap(6.0)
+        .child(select)
+        .child(total)
+        .child(spacer());
+    if count > 0 && blank {
+        foot = foot.child(
+            command(
                 p,
-                "deck-commit",
-                "Commit locally",
-                true,
-                Action::Commit,
-            ));
+                "deck-auto-commit",
+                t!("ui.git.autoCommit"),
+                false,
+                Action::Generate(true),
+            )
+            .help(t!("ui.git.autoCommitHelp")),
+        );
     }
     panel
-        .child(
-            band(p)
-                .px(10.0)
-                .child(
-                    chip(p, "deck-back", "Back", false)
-                        .on_press(|s: &mut App, tx: &mut Tx| stage(s, Stage::Review, tx)),
-                )
-                .child(spacer())
-                .child(total),
-        )
-        .child(
-            col().w_full().px(10.0).child(
-                row()
-                    .w_full()
-                    .px(9.0)
-                    .h(36.0)
-                    .radius(6.0)
-                    .border(1.0, p.border_muted)
-                    .center_y()
-                    .fill(p.layer1)
-                    .child(field),
-            ),
-        )
-        .child(note(
-            p,
-            &format!("Generating a message sends selected file paths and patch text to {target}."),
-        ))
-        .child(actions)
+        .child(col().w_full().px(10.0).pt(10.0).child(message))
+        .child(foot.child(commit))
+}
+
+fn ready(s: &App) -> bool {
+    let repo = state(s);
+    !repo.message.text.trim().is_empty()
+        && matches!(&repo.selection, Selection::Ready { files, scope }
+            if files.iter().any(|pick| pick.counts(scope).0 > 0))
 }

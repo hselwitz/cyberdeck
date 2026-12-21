@@ -10,6 +10,7 @@ use super::{
 };
 pub(in super::super) use commit::{block_checkbox, file_checkbox};
 use opencode_feature_panels::PanelViewCtx;
+use opencode_i18n::{plural, t};
 use opencode_ui::{focus::FocusExt, panel_chrome};
 use rune::{col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons;
@@ -78,33 +79,32 @@ fn list(p: &Pal, key: &str, rows: El) -> El {
 
 fn branch(p: &Pal, status: &Status) -> El {
     let name = if status.branch.is_empty() {
-        format!(
-            "Detached · {}",
-            status.head.chars().take(8).collect::<String>()
+        t!(
+            "ui.git.detached",
+            head = status.head.chars().take(8).collect::<String>()
         )
     } else {
         status.branch.clone()
     };
-    let tracking = if status.upstream.is_empty() {
-        "Local".to_string()
+    let upstream = if status.upstream.is_empty() {
+        t!("ui.git.noUpstream")
     } else {
-        format!("↑{} ↓{}", status.ahead, status.behind)
+        &status.upstream
     };
     row()
         .key("deck-branch")
         .role("button")
-        .label(format!("Branches · {name}"))
-        .help(format!(
-            "{name}  ·  {}  ·  {} changed",
-            if status.upstream.is_empty() {
-                "No upstream"
-            } else {
-                &status.upstream
-            },
-            status.changed
+        .label(t!("ui.git.branches", name = name))
+        .help(t!(
+            "ui.git.branchHelp",
+            name = name,
+            upstream = upstream,
+            ahead = status.ahead,
+            behind = status.behind
         ))
-        .grow(1.0)
+        .shrink()
         .min_w(0.0)
+        .max_w(220.0)
         .h(27.0)
         .px(6.0)
         .center_y()
@@ -122,8 +122,42 @@ fn branch(p: &Pal, status: &Status) -> El {
                 .truncate_fade(),
         )
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(p.icon_muted))
-        .child(spacer())
-        .child(text(tracking).font(META).color(p.muted).truncate_fade())
+}
+
+// Only the sync steps that would do something: pull when the upstream is
+// ahead, push when there is something to send, publish when there is no
+// upstream yet. Fetch is always there to learn what changed.
+fn sync(p: &Pal, status: &Status, head: El) -> El {
+    let mut head = head.child(command(p, "deck-fetch", t!("ui.git.fetch"), false, Action::Fetch));
+    if !status.upstream.is_empty() && status.behind > 0 {
+        head = head.child(
+            command(
+                p,
+                "deck-pull",
+                &t!("ui.git.pull", count = status.behind),
+                false,
+                Action::Pull,
+            )
+            .help(t!("ui.git.pullHelp")),
+        );
+    }
+    if status.upstream.is_empty() || status.ahead > 0 {
+        head = head.child(
+            command(
+                p,
+                "deck-push",
+                &if status.upstream.is_empty() {
+                    t!("ui.git.publish").to_owned()
+                } else {
+                    t!("ui.git.push", count = status.ahead)
+                },
+                false,
+                Action::Preview,
+            )
+            .help(t!("ui.git.pushHelp")),
+        );
+    }
+    head
 }
 
 pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
@@ -149,36 +183,7 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
     else {
         return changes::panel(s, p, ctx, dir);
     };
-    let mut head = band(p)
-        .key("deck-git-branch")
-        .child(
-            branch(p, status).on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Branches, tx)),
-        )
-        .child(command(p, "deck-fetch", "Fetch", false, Action::Fetch));
-    if !status.upstream.is_empty() {
-        head = head
-            .child(command(p, "deck-pull", "Pull", false, Action::Pull).help("Fast-forward only"));
-    }
-    head = head.child(
-        command(
-            p,
-            "deck-push",
-            if status.upstream.is_empty() {
-                "Publish…"
-            } else {
-                "Push…"
-            },
-            false,
-            Action::Preview,
-        )
-        .help("Review outgoing commits before pushing"),
-    );
-    let mut panel = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(head)
-        .child(rule(p));
+    let mut panel = col().w_full().grow(1.0).min_h(0.0);
     let review = matches!(repo.page, Page::Review);
     let git = review
         && s.kernel
@@ -191,9 +196,14 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
         Selection::Ready {
             scope: Scope::Session(view),
             ..
-        } if git => format!("Changes  {} of {}", view.root_count, status.changed),
-        _ => format!("Changes  {}", status.changed),
+        } if git => t!(
+            "ui.git.changesOf",
+            shown = view.root_count,
+            count = status.changed
+        ),
+        _ => t!("ui.git.changes", count = status.changed),
     };
+    // One band: what you are looking at on the left, where it goes on the right.
     let mut tabs = band(p)
         .key("deck-git-tabs")
         .child(tab(p, "deck-git-review", &title, review).on_press(
@@ -209,12 +219,11 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
             tab(
                 p,
                 "deck-history",
-                "History",
+                t!("ui.git.history"),
                 matches!(repo.page, Page::History { .. } | Page::Detail { .. }),
             )
             .on_press(|s: &mut App, tx: &mut Tx| start(s, Action::History(0), tx)),
-        )
-        .child(spacer());
+        );
     if git && !repo.session.starts_with('/') {
         match &repo.selection {
             Selection::Ready { files, scope, .. }
@@ -223,12 +232,15 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                 tabs = tabs.child(commit::filter_button(p, files, scope));
             }
             Selection::Pending if matches!(repo.phase, Phase::Matching(_)) => {
-                tabs = tabs.child(text("Matching edits…").font(META).color(p.muted));
+                tabs = tabs.child(text(t!("ui.git.matching")).font(META).color(p.muted));
             }
             _ => {}
         }
     }
-    panel = panel.child(tabs).child(rule(p));
+    let tabs = tabs.child(spacer()).child(
+        branch(p, status).on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Branches, tx)),
+    );
+    panel = panel.child(sync(p, status, tabs)).child(rule(p));
     if let Some(label) = &repo.error {
         panel = panel.child(
             row()
@@ -244,7 +256,7 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                         .wrap()
                         .py(6.0),
                 )
-                .child(chip(p, "deck-git-dismiss", "Dismiss", false).on_press(
+                .child(chip(p, "deck-git-dismiss", t!("common.dismiss"), false).on_press(
                     |s: &mut App, tx: &mut Tx| {
                         edit(s).error = None;
                         tx.instant()
@@ -264,7 +276,6 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                 && let Selection::Ready {
                     scope,
                     files,
-                    stage,
                 } = &repo.selection
             {
                 if matches!(scope, Scope::Session(sr) if sr.listed.is_empty()) {
@@ -274,11 +285,11 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                             .w_full()
                             .center()
                             .child(
-                                text("No matching edits in this session")
+                                text(t!("ui.git.noSessionEdits"))
                                     .font(LABEL)
                                     .color(p.muted),
                             )
-                            .child(chip(p, "deck-all", "Show all changes", true).on_press(
+                            .child(chip(p, "deck-all", t!("ui.git.showAll"), true).on_press(
                                 |s: &mut App, tx: &mut Tx| {
                                     super::filter::set_scope(s, false);
                                     tx.instant();
@@ -287,7 +298,7 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                     );
                 }
                 return panel.child(changes::panel(s, p, ctx, dir)).children(
-                    (!files.is_empty()).then(|| commit::footer(s, p, files, scope, *stage)),
+                    (!files.is_empty()).then(|| commit::footer(s, p, files, scope)),
                 );
             }
             changes::panel(s, p, ctx, dir)
@@ -299,7 +310,7 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                 foot = foot.child(command(
                     p,
                     "deck-newer",
-                    "Newer",
+                    t!("ui.git.newer"),
                     false,
                     Action::History(offset.saturating_sub(50)),
                 ))
@@ -309,7 +320,7 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                 foot = foot.child(command(
                     p,
                     "deck-older",
-                    "Older",
+                    t!("ui.git.older"),
                     false,
                     Action::History(offset + 50),
                 ))
@@ -326,10 +337,10 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
             let target = format!("{}/{}", preview.remote, preview.target);
             let mut foot = band(p);
             if *offset > 0 {
-                foot = foot.child(page_button(p, "Previous", offset - 50))
+                foot = foot.child(page_button(p, "previous", t!("ui.git.previous"), offset - 50))
             }
             if offset + 50 < len {
-                foot = foot.child(page_button(p, "Next", offset + 50))
+                foot = foot.child(page_button(p, "next", t!("ui.git.next"), offset + 50))
             }
             foot = foot.child(spacer());
             if len > 0 || preview.old.is_empty() {
@@ -337,18 +348,27 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                     p,
                     "deck-send",
                     if preview.old.is_empty() {
-                        "Publish branch"
+                        t!("ui.git.publishBranch")
                     } else {
-                        "Push commits"
+                        t!("ui.git.pushCommits")
                     },
                     true,
                     Action::Send(preview.clone()),
                 ))
             }
             let heading = if preview.old.is_empty() {
-                format!("New branch · {target} · {len} new commits")
+                t!(
+                    "ui.git.newBranch",
+                    target = target,
+                    commits = plural!("ui.git.newCommits", len)
+                )
             } else {
-                format!("{} → {target} · {len} outgoing", status.branch)
+                t!(
+                    "ui.git.outgoing",
+                    branch = status.branch,
+                    target = target,
+                    count = len
+                )
             };
             col()
                 .grow(1.0)
@@ -368,7 +388,7 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
             .w_full()
             .child(
                 band(p)
-                    .child(chip(p, "deck-back", "‹ Back", false).on_press(
+                    .child(chip(p, "deck-back", t!("ui.git.back"), false).on_press(
                         |s: &mut App, tx: &mut Tx| {
                             let repo = edit(s);
                             if let Page::Detail { previous, .. } = std::mem::take(&mut repo.page) {
@@ -389,8 +409,8 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
     panel.child(body)
 }
 
-fn page_button(p: &Pal, label: &str, offset: usize) -> El {
-    chip(p, &format!("deck-{label}"), label, false).on_press(move |s: &mut App, tx: &mut Tx| {
+fn page_button(p: &Pal, key: &str, label: &str, offset: usize) -> El {
+    chip(p, &format!("deck-{key}"), label, false).on_press(move |s: &mut App, tx: &mut Tx| {
         if let Page::Outgoing(_, page) = &mut edit(s).page {
             *page = offset;
         }
@@ -401,7 +421,7 @@ fn page_button(p: &Pal, label: &str, offset: usize) -> El {
 
 fn entries_view(p: &Pal, entries: &[Entry]) -> El {
     if entries.is_empty() {
-        return col().child(note(p, "No commits to show."));
+        return col().child(note(p, t!("ui.git.noCommits")));
     }
     col().px(6.0).children(entries.iter().map(|entry| {
         let item = entry.clone();
@@ -454,7 +474,7 @@ fn branches(s: &App, p: &Pal, items: &[Branch], status: &Status) -> El {
         "deck-branch-name",
         &repo.query,
         "deck-branch-search",
-        "Find or name a branch",
+        t!("ui.git.findBranch"),
         |s: &mut App| &mut edit(s).query,
         |_, _| {},
         |s, tx| {
@@ -480,7 +500,7 @@ fn branches(s: &App, p: &Pal, items: &[Branch], status: &Status) -> El {
                 .child(command(
                     p,
                     "deck-create",
-                    "Create & switch",
+                    t!("ui.git.createBranch"),
                     true,
                     Action::Switch(Branch {
                         name,
@@ -488,7 +508,7 @@ fn branches(s: &App, p: &Pal, items: &[Branch], status: &Status) -> El {
                     }),
                 ))
                 .child(
-                    text(format!("from {}", status.branch))
+                    text(t!("ui.git.from", branch = status.branch))
                         .font(META)
                         .color(p.muted)
                         .truncate_fade(),
@@ -507,9 +527,9 @@ fn branches(s: &App, p: &Pal, items: &[Branch], status: &Status) -> El {
         rows = rows.child(note(
             p,
             if kind == Kind::Local {
-                "LOCAL"
+                t!("ui.git.local")
             } else {
-                "REMOTE · Switch to track locally"
+                t!("ui.git.remote")
             },
         ));
         for b in found.by_ref().take(100) {
@@ -555,7 +575,7 @@ fn branches(s: &App, p: &Pal, items: &[Branch], status: &Status) -> El {
             }));
         }
         if found.next().is_some() {
-            rows = rows.child(note(p, "Showing 100. Type to narrow the list."))
+            rows = rows.child(note(p, t!("ui.git.branchLimit")))
         }
     }
     content.child(list(p, "deck-branch-list", rows))
@@ -594,7 +614,7 @@ fn patch(p: &Pal, body: &str) -> El {
             .wrap()
         }));
     if lines.next().is_some() {
-        rows = rows.child(note(p, "Preview limited to 400 lines."))
+        rows = rows.child(note(p, t!("ui.git.patchLimit")))
     }
     rows
 }

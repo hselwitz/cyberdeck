@@ -3,6 +3,7 @@ use super::super::{
     additions::{Added, Notice, Operation},
 };
 use super::{Action, App, El, LABEL, META, Pal, Tx, band, chip, command, edit, state};
+use opencode_i18n::t;
 use opencode_ui::focus::FocusExt;
 use rune::{SurfaceFit, col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons;
@@ -27,7 +28,11 @@ pub(in super::super::super) fn actions(p: &Pal, file: &Added, tree: bool) -> El 
         Operation::Stage(file.clone())
     };
     let area = if tree { "tree" } else { "header" };
-    let title = if staged { "Unstage" } else { "Stage" };
+    let title = if staged {
+        t!("ui.git.unstage")
+    } else {
+        t!("ui.git.stage")
+    };
     let id = format!("deck-stage-{area}-{}", file.path);
     let stage = if tree {
         chip(p, &id, if staged { "−" } else { "+" }, staged)
@@ -35,17 +40,19 @@ pub(in super::super::super) fn actions(p: &Pal, file: &Added, tree: bool) -> El 
         chip(p, &id, title, staged)
     }
     .label(format!("{title} {}", file.path))
-    .help(format!(
-        "{title} {} in Git · checkboxes control this commit",
-        file.path
-    ))
+    .help(t!("ui.git.stageHelp", action = title, path = file.path))
     .on_press(move |s: &mut App, tx: &mut Tx| super::start(s, Action::File(op.clone()), tx));
+    // Trashing a file is one press from losing it, so it stays off the
+    // dense file list and lives in the file's own header, behind a confirm.
+    if tree {
+        return stage;
+    }
     let file = file.clone();
     let trash = row()
         .key(format!("deck-trash-{area}-{}", file.path))
         .role("button")
-        .label(format!("Move {} to Trash", file.path))
-        .help("Move to Trash…")
+        .label(t!("ui.git.trashLabel", path = file.path))
+        .help(t!("ui.git.trashHelp"))
         .size(24.0, 24.0)
         .center()
         .radius(5.0)
@@ -63,21 +70,21 @@ pub(super) fn notice(p: &Pal, notice: &Notice) -> El {
     let (title, cancel, confirm, op) = match notice {
         Notice::Confirm(file) => {
             let action = if file.staged.is_some() {
-                "Unstage and move to Trash"
+                t!("ui.git.unstageTrash")
             } else {
-                "Move to Trash"
+                t!("ui.git.trash")
             };
             (
-                format!("{action} · {}?", file.path),
-                "Cancel",
-                "Move to Trash",
+                t!("ui.git.trashConfirm", action = action, path = file.path),
+                t!("common.cancel"),
+                t!("ui.git.trash"),
                 Operation::Trash(file.clone()),
             )
         }
         Notice::Restore(saved) => (
-            format!("Moved to Trash · {}", saved.file.path),
-            "Done",
-            "Restore",
+            t!("ui.git.trashed", path = saved.file.path),
+            t!("ui.git.done"),
+            t!("ui.git.restore"),
             Operation::Restore(saved.clone()),
         ),
     };

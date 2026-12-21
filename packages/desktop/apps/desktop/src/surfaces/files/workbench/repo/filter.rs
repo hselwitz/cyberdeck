@@ -1,7 +1,7 @@
 //! A filtered presentation for the built-in review plugin. Keep the server's
 //! checkout document intact so switching back needs no reload.
 use super::{
-    App, Origin, Page, Pick, Repository, Scope, Selection, SessionReview, Stage, WORK, edit,
+    App, Origin, Page, Pick, Repository, Scope, Selection, SessionReview, WORK, edit,
     evidence, state,
 };
 use crate::review::{ChangeMode, DiffPayloads, Load, REVIEW, data};
@@ -14,32 +14,28 @@ impl Repository {
             evidence::Matches::Available(files) => (files, true),
             evidence::Matches::Unavailable(files) => (files, false),
         };
-        let (mut scope, mut stage, checks) = match std::mem::take(&mut self.selection) {
-            Selection::Ready {
-                files,
-                scope,
-                stage,
-            } => {
+        let (mut scope, checks) = match std::mem::take(&mut self.selection) {
+            Selection::Ready { files, scope } => {
                 let checks = (!files.is_empty()).then(|| evidence::Checks::capture(&files, &scope));
-                (scope, stage, checks)
+                (scope, checks)
             }
             Selection::Pending => {
                 let saved = self.saved.remove(&(self.session.clone(), self.dir.clone()));
+                // Every change shows until someone narrows the list to this session.
                 let session_only =
-                    !self.session.starts_with('/') && saved.as_ref().is_none_or(|s| s.session_only);
+                    !self.session.starts_with('/') && saved.as_ref().is_some_and(|s| s.session_only);
                 let scope = if session_only {
                     Scope::Session(Box::default())
                 } else {
                     Scope::All
                 };
-                (scope, Stage::Review, saved.and_then(|s| s.checks))
+                (scope, saved.and_then(|s| s.checks))
             }
         };
         let mut changed = false;
         if !available {
             // A failed history read must not broaden a prepared commit.
             changed = matches!(scope, Scope::Session(_));
-            stage = Stage::Review;
             scope = Scope::HistoryUnavailable;
         } else if matches!(scope, Scope::HistoryUnavailable) {
             scope = Scope::All;
@@ -60,14 +56,9 @@ impl Repository {
             } else {
                 scope = Scope::All;
                 changed = true;
-                stage = Stage::Review;
             }
         }
-        self.selection = Selection::Ready {
-            files,
-            scope,
-            stage,
-        };
+        self.selection = Selection::Ready { files, scope };
         if changed {
             self.selection_changed();
         }
@@ -107,28 +98,21 @@ pub(crate) fn filtered_mut<'a>(s: &'a mut App, sid: &str) -> Option<&'a mut Sess
 
 pub(super) fn set_scope(s: &mut App, session: bool) {
     let repo = edit(s);
-    let Selection::Ready {
-        scope,
-        files,
-        stage,
-    } = &mut repo.selection
-    else {
+    let Selection::Ready { scope, files } = &mut repo.selection else {
         return;
     };
     if matches!(scope, Scope::HistoryUnavailable) || matches!(scope, Scope::Session(_)) == session {
         return;
     }
     // Changing the filter never discards a check. Only visible selections
-    // can be submitted, and a broader selection needs a fresh confirmation.
+    // can be submitted, so a generated message must not outlive a change in
+    // which checks are visible.
     let changed = files.iter().any(|pick| {
         pick.checked
             .iter()
             .zip(&pick.origins)
             .any(|(yes, origin)| *yes && *origin != Origin::Session)
     });
-    if changed {
-        *stage = Stage::Review;
-    }
     let old = std::mem::replace(
         scope,
         if session {

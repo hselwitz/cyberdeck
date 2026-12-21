@@ -82,7 +82,6 @@ enum Selection {
     Ready {
         scope: Scope,
         files: Vec<Pick>,
-        stage: Stage,
     },
 }
 
@@ -96,12 +95,6 @@ impl Scope {
     fn includes(&self, origin: Origin) -> bool {
         !matches!(self, Self::Session(_)) || origin == Origin::Session
     }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Stage {
-    Review,
-    Message,
 }
 
 #[derive(Clone)]
@@ -152,16 +145,6 @@ impl Repository {
     }
 
     fn selection_changed(&mut self) {
-        if let Selection::Ready {
-            stage,
-            files,
-            scope,
-        } = &mut self.selection
-            && *stage == Stage::Message
-            && !files.iter().any(|pick| pick.counts(scope).0 > 0)
-        {
-            *stage = Stage::Review;
-        }
         if matches!(self.source, Subject::Generated) {
             self.message = TextEdit::new("");
             self.source = Subject::Manual;
@@ -676,6 +659,28 @@ pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<E
         return None;
     }
     let check = file_checkbox(s, p, path, "deck-tree-check")?;
+    // With every change listed, mark the files this session touched.
+    let check = if let Selection::Ready {
+        scope: Scope::All,
+        files,
+    } = &s.kernel.slots.untracked(&WORK).repo.selection
+        && files
+            .iter()
+            .any(|pick| pick.file.path == path && pick.origins.contains(&Origin::Session))
+    {
+        rune::row()
+            .center_y()
+            .gap(2.0)
+            .child(
+                rune::el()
+                    .size(6.0, 6.0)
+                    .fill(p.accent)
+                    .label(opencode_i18n::t!("ui.git.thisSession")),
+            )
+            .child(check)
+    } else {
+        check
+    };
     Some(if let Some(file) = added(s, path) {
         rune::row()
             .center_y()
