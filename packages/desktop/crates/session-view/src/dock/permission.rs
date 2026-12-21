@@ -389,6 +389,7 @@ fn permission_patterns_list(p: &Pal, action: &str, lines: Vec<(String, Detail)>,
 #[inline(never)]
 fn permission_card_frame(
     p: &Pal,
+    action: &str,
     title: String,
     total: usize,
     said: String,
@@ -398,27 +399,33 @@ fn permission_card_frame(
 ) -> El {
     let queue_counter = (total > 1)
         .then(|| opencode_i18n::t!("rune.permission.queue", current = 1, total = total));
+    // Cyberdeck's card says what's asked in a header strip of its own, so its prompt is the
+    // question alone, at full strength.
+    let deck = opencode_ui::style::cyberdeck(p);
     let mut prompt = row()
         .key("permission-prompt")
         .grow(1.0)
         .min_w(156.0)
         .gap(8.0)
         .center_y()
-        .child(
+        .children((!deck).then(|| {
             el().key("permission-icon")
                 .size(ICON_W, 20.0)
                 .center()
-                .child(icon(&ic::WARNING, 16.0).color(p.warning)),
-        )
+                .child(icon(&ic::WARNING, 16.0).color(p.warning))
+        }))
         .child(
             text(title)
                 .key("permission-title")
                 .font(HINT)
-                .color(p.muted)
+                .color(if deck { p.text } else { p.muted })
                 .shrink()
                 .min_w(0.0)
                 .wrap_anywhere(),
         );
+    if deck {
+        return deck_card(p, action, queue_counter, said, details, prompt, (deny, approve), fade);
+    }
     if let Some(count) = queue_counter {
         prompt = prompt.child(
             text(count)
@@ -461,6 +468,63 @@ fn permission_card_frame(
         .transition(fade)
         .children(details)
         .child(footer)
+}
+
+/// Cyberdeck's permission card: outlined in the warning ink with its top-left corner cut, a
+/// tinted strip naming the action and the queue across its head, then the details and the keys.
+/// It sits flat, with no shadow to trace the corner the cut takes away.
+#[allow(clippy::too_many_arguments)]
+fn deck_card(
+    p: &Pal,
+    action: &str,
+    queue_counter: Option<String>,
+    said: String,
+    details: Option<El>,
+    prompt: El,
+    (deny, approve): (El, El),
+    fade: rune::Transition,
+) -> El {
+    let fill = crate::composer::composer_fill(p);
+    let strip = row()
+        .key("permission-strip")
+        .w_full()
+        .h(32.0)
+        .px(12.0)
+        .gap(10.0)
+        .center_y()
+        .fill(crate::palette::over(fill, p.warning, 0.08))
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.warning.alpha(0.3))
+        .child(el().size(7.0, 7.0).fill(p.warning).a11y_hidden())
+        .child(text(format!("PERMISSION · {}", action.to_uppercase())).font(opencode_ui::style::CAPTION).color(p.warning))
+        .child(rune::spacer())
+        .children(queue_counter.map(|count| {
+            text(count).key("permission-queue-count").font(opencode_ui::style::TELEMETRY).color(p.muted)
+        }));
+    let footer = row()
+        .key("permission-footer")
+        .w_full()
+        .flex_wrap()
+        .justify_end()
+        .gap(8.0)
+        .center_y()
+        .child(prompt)
+        .child(row().key("permission-actions").gap(8.0).flex_wrap().justify_end().child(deny).child(approve));
+    col()
+        .key(PERMISSION_FOCUS)
+        .role("region")
+        .labelled_by("permission-title")
+        .description(said)
+        .focusable(true)
+        .tab_index(-1)
+        .w_full()
+        .padding(1.0)
+        .corners([0.0, crate::composer::RADIUS, crate::composer::RADIUS, crate::composer::RADIUS])
+        .fill(fill)
+        .border(1.0, p.warning)
+        .transition(fade)
+        .child(strip)
+        .child(col().w_full().padding(12.0).gap(10.0).children(details).child(footer))
+        .child(opencode_ui::chassis::chamfer_weighted(p.bg_base, Some((p.warning, 1.0)), 0.0))
 }
 
 /// The approval covers future runs of the named automation rather than a single invocation.
@@ -508,7 +572,7 @@ fn detail_row(p: &Pal, action: &str, index: usize, line: String, kind: Detail) -
     match kind {
         Detail::Text => words.dir(Direction::Auto),
         Detail::Argument => words.dir(Direction::Ltr),
-        Detail::Code => col().w_full().px(10.0).py(6.0).radius(6.0).fill(p.bg_base)
+        Detail::Code => col().w_full().px(10.0).py(6.0).radius(if opencode_ui::style::cyberdeck(p) { 0.0 } else { 6.0 }).fill(p.bg_base)
             .box_shadow(Pal::ring_in(p.border))
             .child(words.font(CODE).dir(Direction::Ltr)),
         Detail::Target => {
@@ -664,6 +728,7 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
     };
     let card = permission_card_frame(
         p,
+        &action,
         title,
         total,
         said,

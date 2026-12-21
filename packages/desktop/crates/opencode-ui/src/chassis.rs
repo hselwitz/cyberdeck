@@ -25,13 +25,18 @@ pub const CHAMFER: f32 = 7.0;
 /// the element's edges, over an outer ring or shadow it would otherwise leave at the corner (the
 /// element must not clip its children there).
 pub fn chamfer(behind: Color, edge: Option<Color>, outset: f32) -> El {
+    chamfer_weighted(behind, edge.map(|edge| (edge, 0.5)), outset)
+}
+
+/// [`chamfer`] for an element whose outline is `(color, weight pt)`, such as a 1 pt `border`.
+pub fn chamfer_weighted(behind: Color, edge: Option<(Color, f32)>, outset: f32) -> El {
     let (c, o) = (CHAMFER + outset, outset);
     let cap = match edge {
-        // The cut's edge is a band as wide across as the outline (`Pal::ring_in`'s 0.5 pt, so
-        // √2 × that along each side), laid where the cap has taken the outline away, so it
-        // matches the outline's weight and nothing paints twice where they meet.
-        Some(edge) => {
-            let w = c + 0.5 * std::f32::consts::SQRT_2;
+        // The cut's edge is a band as wide across as the outline (√2 × its weight along each
+        // side), laid where the cap has taken the outline away, so it matches the outline's
+        // weight and nothing paints twice where they meet.
+        Some((edge, weight)) => {
+            let w = c + weight * std::f32::consts::SQRT_2;
             Shape::new()
                 .fill(vec![[0.0, 0.0], [w, 0.0], [0.0, w]], behind)
                 .fill(vec![[c, 0.0], [w, 0.0], [0.0, w], [0.0, c]], edge)
@@ -40,7 +45,7 @@ pub fn chamfer(behind: Color, edge: Option<Color>, outset: f32) -> El {
     };
     el().key("chamfer")
         .pin(Some(-o), Some(-o), None, None)
-        .size(c + 1.0, c + 1.0)
+        .size(c + 2.0, c + 2.0)
         .shape(cap)
         .inert()
         .a11y_hidden()
