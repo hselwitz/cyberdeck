@@ -28,14 +28,26 @@ pub(super) fn bar(s: &App, p: &Pal) -> Option<El> {
     )
 }
 
-/// The open checkout's branch, and how far it is ahead of and behind its upstream once the Git
-/// panel has read it. Pressing it opens Branches.
+/// What the open checkout holds: its changed files, and how far it is ahead of and behind its
+/// upstream. The window's header names the branch; without that header it's named here.
 fn checkout(s: &App, p: &Pal) -> Option<El> {
     let root = crate::files::workbench::local(s).filter(|root| !opencode_kit::path::is_scratch(root))?;
     let branches = &s.sidebar_inbox.branches;
     let server = crate::servers::runtime::active(s);
     let branch = branches.get(server, root).or_else(|| branches.is_detached(server, root).then_some("Detached HEAD"))?;
     let tracking = crate::files::workbench::tracking(s, root);
+    if chrome().workspace_header() {
+        let changed = crate::files::workbench::changed(s, root)?;
+        let words = if changed == 0 { "CLEAN".to_owned() } else { format!("{changed} CHANGED") };
+        let moved = tracking.filter(|&(ahead, behind)| ahead + behind > 0);
+        return Some(
+            row().key("status-checkout").role("button").label(format!("Changes · {words}")).help(format!("Changes · {root}"))
+                .focus_inset(p).h(20.0).px(4.0).gap(8.0).center_y().radius(2.0).hover(p.hover).press(p.pressed)
+                .child(text(words).font(TELEMETRY).color(if changed == 0 { p.faint } else { p.text }))
+                .children(moved.map(|(ahead, behind)| text(format!("↑{ahead} ↓{behind}")).font(TELEMETRY).color(p.muted)))
+                .on_press(|s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, None, tx)),
+        );
+    }
     Some(
         row().key("status-checkout").role("button").label(format!("Switch branch · {branch}"))
             .help(format!("Switch checkout branch · {root}")).focus_inset(p)

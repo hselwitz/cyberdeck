@@ -97,7 +97,7 @@ fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -
                 if width >= 440.0 { "View diff" } else { "Diff" },
                 false,
             )
-            .help("Open this file in Files Changed")
+            .help("Open this file in Changes")
             .on_press(move |s: &mut App, tx: &mut Tx| super::open(s, Some(&diff_file.path), tx))
         }));
     if edit && owner.is_none() && width >= 480.0 {

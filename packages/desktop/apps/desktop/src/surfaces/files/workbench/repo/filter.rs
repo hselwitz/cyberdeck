@@ -96,6 +96,59 @@ pub(crate) fn filtered_mut<'a>(s: &'a mut App, sid: &str) -> Option<&'a mut Sess
     }
 }
 
+/// Opens the review on what there is to read: this session's first text change, else the first in
+/// the list. A file someone chose stays. A new folder this session wrote into is read, so its
+/// files are listed with the rest of the session's.
+fn lead(s: &mut App) -> bool {
+    let repo = &s.kernel.slots.untracked(&WORK).repo;
+    let Selection::Ready { files, scope: Scope::All } = &repo.selection else {
+        return false;
+    };
+    let Some(sr) = s.kernel.slots.untracked(&REVIEW).sessions.get(&repo.session) else {
+        return false;
+    };
+    let revision = sr.list_revision();
+    if repo.led == Some(revision) || sr.mode != ChangeMode::Git || !sr.load.ready() {
+        return false;
+    }
+    let sid = repo.session.clone();
+    let unread: Vec<_> = sr
+        .closed_folders()
+        .into_iter()
+        .filter(|dir| sr.is_folder_pending(dir))
+        .filter(|dir| {
+            files.iter().any(|pick| pick.origins.contains(&Origin::Session) && super::within(dir, &pick.file.path))
+        })
+        .map(str::to_owned)
+        .collect();
+    let order = super::session_groups(s, &sid).map_or_else(
+        || opencode_code_view::data::review::sort_review_paths(&sr.listed),
+        |(mut session, other)| {
+            session.extend(other);
+            session
+        },
+    );
+    let readable = |path: &&String| {
+        sr.diffs
+            .file_index(path)
+            .and_then(|at| sr.diffs.files().get(at))
+            .is_some_and(|file| !file.binary)
+    };
+    let first = order.iter().find(readable).cloned();
+    edit(s).led = Some(revision);
+    if let Some(path) = first
+        && let Some(sr) = s.kernel.slots.get_mut(&REVIEW).sessions.get_mut(&sid)
+    {
+        sr.suggest(&path, unread.is_empty());
+    }
+    for dir in unread {
+        s.expand_review_dir(&sid, &dir, true);
+    }
+    crate::review::request_missing_file_texts(s, &sid);
+    redraw(s);
+    true
+}
+
 pub(super) fn set_scope(s: &mut App, session: bool) {
     let repo = edit(s);
     let Selection::Ready { scope, files } = &mut repo.selection else {
@@ -334,6 +387,10 @@ pub(crate) fn request_text(s: &mut App, sid: &str, index: usize) {
 }
 
 pub(super) fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
+    if s.side_tab_visible(crate::review::REVIEW_KEY) && lead(s) {
+        tx.instant();
+        return true;
+    }
     let Some(id) = s.workspace_id() else {
         return false;
     };

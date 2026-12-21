@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rustc_hash::FxHashMap;
 
+use opencode_ui::focus::FocusExt;
 use opencode_plugin_runtime::js::{HostCtx, JsError, JsResult, Val, arg_str, method};
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
 use rune_kit::diff::FileStatus;
@@ -371,10 +372,16 @@ pub(crate) fn view_impl(app: &App, p: &Pal, args: crate::files::split::FileTreeA
         return workspace(app, p, &args.sid, args.narrow, args.width, args.kinds, args.selected, &args.filter, args.pick);
     }
     if args.filter.is_empty() {
-        if let Some(groups) = crate::files::workbench::session_groups(app, &args.sid) {
-            return grouped(p, &args.sid, groups, args.selected, args.pick);
-        }
-        change_tree(app, p, &args.sid, args.kinds, args.selected, args.pick)
+        let hints = (!args.narrow && opencode_ui::style::cyberdeck(p)).then(|| key_hints(p));
+        let list = match crate::files::workbench::session_groups(app, &args.sid) {
+            Some(groups) => {
+                let folders = session_review(app, &args.sid).map(|sr| sr.closed_folders()).unwrap_or_default();
+                let folders = folders.into_iter().map(|dir| (dir.to_owned(), crate::files::workbench::changed_under(app, dir))).collect();
+                grouped(p, &args.sid, groups, folders, args.selected, args.pick)
+            }
+            None => change_tree(app, p, &args.sid, args.kinds, args.selected, args.pick),
+        };
+        col().w_full().grow(1.0).min_h(0.0).child(list).children(hints)
     } else {
         filtered(app, p, &args.sid, &args.filter, args.kinds, args.selected, args.highlighted, args.pick)
     }
@@ -621,19 +628,64 @@ fn flat_row(s: &App, pal: &Pal, sid: &str, path: &str, on: bool, checked: bool, 
     crate::open_in::context(picked(r.children(check), pick, path), path.to_owned())
 }
 
+/// A new folder in the grouped list: pressing it reads its files into the list.
+fn folder_row(p: &Pal, sid: &str, dir: &str, count: usize) -> El {
+    let (id, path) = (sid.to_owned(), dir.to_owned());
+    let shown = dir.trim_end_matches('/');
+    let words = opencode_i18n::plural!("ui.git.files", count);
+    row()
+        .w_full()
+        .h(LIST_ROW_H)
+        .px(6.0)
+        .gap(5.0)
+        .center_y()
+        .radius(5.0)
+        .role("button")
+        .label(format!("{shown}, {words}"))
+        .help(shown.to_owned())
+        .expanded(false)
+        .hover(p.hover)
+        .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+        .focus_inset(p)
+        .on_press(move |s: &mut App, tx: &mut Tx| {
+            s.expand_review_dir(&id, &path, true);
+            tx.instant();
+        })
+        .child(icon(&rune_theme_opencode::icons::FOLDER, 16.0).color(p.icon_muted))
+        .child(text(opencode_kit::path::basename(shown).to_owned()).font(UI_SMALL).color(p.text).shrink().min_w(0.0).truncate_fade())
+        .child(text(opencode_kit::path::parent(shown).to_owned()).font(UI_SMALL).color(p.faint).grow(1.0).shrink().min_w(0.0).truncate_fade())
+        .child(text(words).font(MONO_COUNT).color(p.muted))
+}
+
+/// The list's own keys (`diff/keys.rs`), which work once a row has focus.
+fn key_hints(p: &Pal) -> El {
+    use opencode_ui::style::CAPTION;
+    let hint = |key: &'static str, word: &'static str| {
+        row().gap(6.0).center_y().child(text(key).font(CAPTION).color(p.muted)).child(text(word.to_uppercase()).font(CAPTION).color(p.faint))
+    };
+    row().key("review-keys").w_full().h(26.0).px(10.0).gap(14.0).center_y().clip_x().a11y_hidden()
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted)
+        .child(hint("J K", opencode_i18n::t!("ui.git.keys.step")))
+        .child(hint("X", opencode_i18n::t!("ui.git.keys.include")))
+}
+
 /// The Git panel's list while it shows every change: what this session touched first, then the
 /// rest, each under its own heading, so the session's work never mixes into unrelated edits.
-fn grouped(p: &Pal, sid: &str, groups: (Vec<String>, Vec<String>), selected: Option<String>, pick: Option<crate::files::split::TreePickAttach>) -> El {
+fn grouped(p: &Pal, sid: &str, groups: (Vec<String>, Vec<String>), folders: Vec<(String, usize)>, selected: Option<String>, pick: Option<crate::files::split::TreePickAttach>) -> El {
     enum Line {
         Head(&'static str, usize),
         File(String),
+        /// A new folder whose files haven't been read, and how many it holds.
+        Folder(String, usize),
     }
     let (session, other) = groups;
     let mut lines = vec![Line::Head(opencode_i18n::t!("ui.git.thisSession"), session.len())];
     lines.extend(session.into_iter().map(Line::File));
-    if !other.is_empty() {
-        lines.push(Line::Head(opencode_i18n::t!("ui.git.otherChanges"), other.len()));
+    if !other.is_empty() || !folders.is_empty() {
+        let inside: usize = folders.iter().map(|(_, n)| n).sum();
+        lines.push(Line::Head(opencode_i18n::t!("ui.git.otherChanges"), other.len() + inside));
         lines.extend(other.into_iter().map(Line::File));
+        lines.extend(folders.into_iter().map(|(dir, n)| Line::Folder(dir, n)));
     }
     let version = {
         use std::hash::{DefaultHasher, Hash, Hasher};
@@ -642,6 +694,7 @@ fn grouped(p: &Pal, sid: &str, groups: (Vec<String>, Vec<String>), selected: Opt
             match line {
                 Line::Head(_, n) => n.hash(&mut h),
                 Line::File(path) => path.hash(&mut h),
+                Line::Folder(dir, n) => (dir, n).hash(&mut h),
             }
         }
         h.finish()
@@ -665,6 +718,7 @@ fn grouped(p: &Pal, sid: &str, groups: (Vec<String>, Vec<String>), selected: Opt
             move |_s: &App, i, emit| match &keys[i] {
                 Line::Head(label, _) => opencode_ui::virtual_key::emit_prefixed_key("rg:", label, emit),
                 Line::File(path) => opencode_ui::virtual_key::emit_prefixed_key("rf:", path, emit),
+                Line::Folder(dir, _) => opencode_ui::virtual_key::emit_prefixed_key("rd:", dir, emit),
             },
             move |s: &App, i| match &lines[i] {
                 Line::Head(label, n) => row()
@@ -683,6 +737,7 @@ fn grouped(p: &Pal, sid: &str, groups: (Vec<String>, Vec<String>), selected: Opt
                     // A Tab stop like the tree's rows, so J, K and Space reach the review from here.
                     flat_row(s, &pal, &sid_rows, path, on, on, &pick).focusable(true).focus_selected(on)
                 }
+                Line::Folder(dir, n) => folder_row(&pal, &sid_rows, dir, *n),
             },
         )
         .virtual_rows_version(version);

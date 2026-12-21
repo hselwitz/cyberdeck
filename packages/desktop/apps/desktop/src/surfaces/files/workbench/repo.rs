@@ -18,6 +18,10 @@ use rune::time::Instant;
 use selection::Change;
 use std::{collections::HashMap, io::Result, sync::Arc, time::Duration};
 
+/// The least time between two status reads while the panel is closed. Nothing wakes the app for
+/// one: it rides on a frame being drawn anyway, so an idle window reads nothing.
+const GLANCE: Duration = Duration::from_secs(6);
+
 #[derive(Default)]
 pub(super) struct Repository {
     session: String,
@@ -28,6 +32,9 @@ pub(super) struct Repository {
     selection: Selection,
     saved: HashMap<(String, String), SavedReview>,
     focus: Option<String>,
+    /// The changed-file list ([`crate::review::SessionReview::list_revision`]) the review last
+    /// opened on ([`filter::lead`]); none once the files are matched to the session anew.
+    led: Option<u64>,
     query: TextEdit,
     message: TextEdit,
     source: Subject,
@@ -53,6 +60,8 @@ enum Phase {
     #[default]
     Ready,
     Checked(Instant, Option<u64>),
+    /// Only the status was read, for the counts outside the closed panel. Opening it matches.
+    Glanced(Instant),
     Refreshing(u64),
     Matching(u64),
     Running(u64, &'static str),
@@ -324,17 +333,24 @@ fn poll_status(s: &mut App, tx: &mut Tx, completed: bool) -> bool {
         edit(s).leave();
     }
     if completed {
+        if matches!(s.kernel.slots.untracked(&WORK).repo.phase, Phase::Glanced(_)) {
+            edit(s).phase = Phase::Ready;
+        }
         invalidate(s);
     }
-    if s.narrow() || s.settings_open() || !s.side_tab_visible(crate::review::REVIEW_KEY) {
+    if s.narrow() || s.settings_open() {
         return false;
     }
+    let shown = s.side_tab_visible(crate::review::REVIEW_KEY);
     let repo = &s.kernel.slots.untracked(&WORK).repo;
     if !matches!(repo.page, Page::Review) {
         return false;
     }
     let rematch = match repo.phase {
-        Phase::Ready => true,
+        Phase::Ready => shown,
+        Phase::Glanced(_) if shown => true,
+        Phase::Glanced(last) if last.elapsed() >= GLANCE => false,
+        _ if !shown => return false,
         Phase::Checked(last, seen) => {
             let updated = revision(s) != seen;
             let interval = Duration::from_millis(if updated { 500 } else { 6000 });
@@ -484,7 +500,8 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 crate::status_toast::fail(s, opencode_i18n::t!("ui.git.reviewFailed"), error.to_string());
             }
             let status_changed = synced.as_ref().is_some_and(|next| *next != state(s).status);
-            let rescan = status_changed && matches!(result, Ok(Response::Status));
+            let shown = s.side_tab_visible(crate::review::REVIEW_KEY);
+            let rescan = shown && status_changed && matches!(result, Ok(Response::Status));
             let repo = edit(s);
             if let Some(status) = synced {
                 repo.status = status;
@@ -498,7 +515,11 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
             } else {
                 None
             };
+            let glance = !shown && matches!(result, Ok(Response::Status));
             let commit = repo.finish(result, revision);
+            if glance {
+                repo.phase = Phase::Glanced(Instant::now());
+            }
             if restore.is_some() {
                 repo.notice = restore;
             }
@@ -508,6 +529,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 if status_changed {
                     refresh(s);
                 }
+                edit(s).led = None;
                 filter::sync(s);
             } else if file_changed {
                 s.refresh_workspace_tree(&session, true);
@@ -675,6 +697,17 @@ pub(crate) fn session_groups(s: &App, sid: &str) -> Option<(Vec<String>, Vec<Str
     (!session.is_empty()).then_some((session, other))
 }
 
+/// How many changed files lie in folder `dir`.
+pub(crate) fn changed_under(s: &App, dir: &str) -> usize {
+    let Some(work) = s.kernel.slots.try_untracked(&WORK) else { return 0 };
+    let Selection::Ready { files, .. } = &work.repo.selection else { return 0 };
+    files.iter().filter(|pick| within(dir, &pick.file.path)).count()
+}
+
+fn within(dir: &str, path: &str) -> bool {
+    path.strip_prefix(dir.trim_end_matches('/')).is_some_and(|rest| rest.starts_with('/'))
+}
+
 pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<El> {
     if s.kernel.slots.try_untracked(&WORK)?.repo.session != sid
         || s.narrow()
@@ -688,7 +721,9 @@ pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<E
     {
         return None;
     }
-    let check = file_checkbox(s, p, path, "deck-tree-check")?;
+    let Some(check) = file_checkbox(s, p, path, "deck-tree-check") else {
+        return view::uncommittable(s, p, path);
+    };
     // With every change listed, mark the files this session touched (the
     // grouped list says so in its headers instead).
     let check = if session_groups(s, sid).is_none()

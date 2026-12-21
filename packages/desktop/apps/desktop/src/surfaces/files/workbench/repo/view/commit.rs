@@ -99,6 +99,23 @@ pub(in super::super::super) fn file_checkbox(
     )
 }
 
+/// In a checkbox's place, why `path` has none: this panel stages text, block by block.
+pub(in super::super) fn uncommittable(s: &App, p: &Pal, path: &str) -> Option<El> {
+    let Selection::Ready { files, .. } = &state(s).selection else {
+        return None;
+    };
+    files.iter().find(|pick| pick.file.path == path && pick.file.unsupported)?;
+    let why = t!("ui.git.unsupported");
+    Some(
+        el().key("deck-unsupported")
+            .size(22.0, 22.0)
+            .center()
+            .label(why)
+            .help(why)
+            .child(el().size(9.0, 1.5).fill(p.icon_faint)),
+    )
+}
+
 pub(in super::super::super) fn block_checkbox(
     s: &App,
     p: &Pal,

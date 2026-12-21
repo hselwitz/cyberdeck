@@ -10,6 +10,7 @@ use super::{
 };
 pub(in super::super) use commit::{block_checkbox, file_checkbox};
 pub(crate) use commit::toggle_path;
+pub(super) use commit::uncommittable;
 use opencode_feature_panels::PanelViewCtx;
 use opencode_i18n::{plural, t};
 use opencode_ui::{focus::FocusExt, panel_chrome};
@@ -238,9 +239,11 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
             _ => {}
         }
     }
-    let tabs = tabs.child(spacer()).child(
-        branch(p, status).on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Branches, tx)),
-    );
+    // The window's header names the branch and opens this same list.
+    let named = crate::view::chrome().workspace_header();
+    let tabs = tabs.child(spacer()).children((!named).then(|| {
+        branch(p, status).on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Branches, tx))
+    }));
     panel = panel.child(sync(p, status, tabs)).child(rule(p));
     if let Some(label) = &repo.error {
         panel = panel.child(

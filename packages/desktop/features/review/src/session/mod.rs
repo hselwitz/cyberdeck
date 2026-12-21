@@ -1,6 +1,7 @@
 //! Per-session review state and hydration of summary and full diff payloads.
 
 mod file_text;
+mod pick;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -132,6 +133,8 @@ pub struct SessionReview {
     pub tree: TreeModel<FileNode<Arc<ReviewFileMeta>>>,
     /// The file the preview shows: the one picked, else the server's first.
     pub active_path: Option<String>,
+    /// Whether someone chose that file, so nothing else is suggested over it.
+    picked: bool,
     /// The file highlighted by arrow keys inside the Review sidebar filter list (`review/panel.tsx:410-422`).
     pub highlighted_filter_path: Option<String>,
     pub load: Load,
@@ -170,7 +173,7 @@ impl Default for SessionReview {
             seeded_pane_width: std::cell::Cell::new(None),
             meta: SharedSlice::default(), root_count: 0,
             generation: 0, folders: HashMap::new(), listed: SharedSlice::default(),
-            tree: TreeModel::new().key("review-tree"), active_path: None,
+            tree: TreeModel::new().key("review-tree"), active_path: None, picked: false,
             highlighted_filter_path: None, load: Load::Loading { focus: None },
             pending_focus: None, branch_current: None, branch_default: None,
             narrow: mobile::NarrowReview::default(),
@@ -359,22 +362,6 @@ impl SessionReview {
         (list, version)
     }
 
-    /// Shows `path` in the preview, alone (Desktop's `SessionReviewFilePreviewV2`), and selects it
-    /// in the tree, trimming inactive attached full-file texts and chunks above the single-file
-    /// active budget. Switching to a different file while a change list is loaded clears any
-    /// older deferred focus target so an in-flight refresh does not snap back.
-    pub fn show(&mut self, path: &str) {
-        if self.active_path.as_deref() != Some(path) && !self.listed.is_empty() {
-            self.clear_deferred_focus();
-        }
-        self.show_inner(path);
-    }
-
-    fn clear_deferred_focus(&mut self) {
-        self.pending_focus = None;
-        if let Load::Loading { focus } = &mut self.load { *focus = None; }
-    }
-
     fn show_inner(&mut self, path: &str) {
         if self.mode != ChangeMode::Git {
             self.diffs.set_can_reload_working_tree(false);
@@ -480,6 +467,7 @@ impl SessionReview {
         );
         self.root_count = 0;
         self.active_path = None;
+        self.picked = false;
         self.highlighted_filter_path = None;
         self.pending_focus = None;
         self.file_text_failures.clear();

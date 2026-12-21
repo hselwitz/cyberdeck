@@ -221,7 +221,7 @@ fn sync_session_diff(
         }
         match file {
             Some(path) if sr.diffs.file_index(path).is_some_and(|idx| sr.diffs.only() != Some(idx)) => {
-                sr.show(path);
+                sr.reshow(path);
                 fetch_texts = true;
             }
             None if clear_when_none && sr.diffs.only().is_some() => {

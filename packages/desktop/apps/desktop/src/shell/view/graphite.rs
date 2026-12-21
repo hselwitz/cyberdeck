@@ -120,7 +120,9 @@ pub(super) fn workbench_tools(s: &App, p: &Pal) -> Option<El> {
                 .on_press(explorer::open_search)))
         .children(crate::files::workbench::local(s).is_some_and(|dir| !opencode_kit::path::is_scratch(dir)).then(||
             button("deck-changes", &ic::REVIEW, "Changes", s.side_tab_visible(crate::review::REVIEW_KEY))
-                .help("Files Changed")
+                // The open panel's own tab counts them.
+                .children(crate::files::workbench::local(s).filter(|_| !s.side_tab_visible(crate::review::REVIEW_KEY)).and_then(|dir| crate::files::workbench::changed(s, dir)).filter(|&n| n > 0)
+                    .map(|n| text(n.to_string()).font(TELEMETRY).color(p.text)))
                 .on_press(|s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, None, tx))))
         .child(tool(p, "deck-terminal", &ic::TERMINAL, t!("plugin.terminal.tab.title"), false)
             .help_keys(crate::keymap::TERMINAL_TOGGLE.keycaps())
@@ -171,7 +173,12 @@ pub(super) fn start(s: &App, p: &Pal, height: f32) -> El {
     let dir = s.draft_dir();
     let general = opencode_kit::path::is_scratch(dir);
     let server = crate::servers::runtime::active(s);
-    let limit = if height > 670.0 { 3 } else { 1 };
+    // The open sidebar already lists them.
+    let limit = match () {
+        _ if s.shows_sidebar() && *s.sidebar_open => 0,
+        _ if height > 670.0 => 3,
+        _ => 1,
+    };
     let mut recent: Vec<&SessionInfo> = Vec::with_capacity(limit);
     for info in s.sessions.iter().filter(|i| i.parent.is_none() && !i.is_archived() && (i.directory.as_str() == dir || (general && opencode_kit::path::is_scratch(&i.directory)))) {
         let pos = recent.partition_point(|i| i.updated >= info.updated);
@@ -228,52 +235,52 @@ pub(super) fn heading(s: &App, p: &Pal, width: f32) -> El {
         .child(text(title).font(TextStyle::new(22.0, 590.0).lh(32.0).tracking(-0.4)).color(p.text))
 }
 
-/// The new-session page's readout: where the session will start, as a row of labelled cells
-/// (project, branch, uncommitted changes, sessions), above the composer.
-pub(super) fn readout(s: &App, p: &Pal) -> El {
+/// The new-session page's readout: what a session starting here walks into. The project and the
+/// branch are named above and under the composer; this says what they hold.
+pub(super) fn readout(s: &App, p: &Pal) -> Option<El> {
     let dir = s.draft_dir();
-    let server = crate::servers::runtime::active(s);
-    let general = opencode_kit::path::is_scratch(dir);
-    let project = match crate::shell::navigation::scope::project(s, dir) {
-        _ if general => "Standalone".to_owned(),
-        Some(project) if !project.name.is_empty() => project.name.clone(),
-        _ => opencode_kit::path::basename(dir).to_owned(),
-    };
-    let branches = &s.sidebar_inbox.branches;
-    let branch = (!general).then(|| branches.get(server, dir).or_else(|| branches.is_detached(server, dir).then_some("detached"))).flatten();
-    let tracking = branch.and(crate::files::workbench::tracking(s, dir));
-    let changed = branch.and(crate::files::workbench::changed(s, dir));
-    let here = |info: &SessionInfo| info.directory.as_str() == dir || (general && opencode_kit::path::is_scratch(&info.directory));
-    let sessions = s.sessions.iter().filter(|info| info.parent.is_none() && !info.is_archived() && here(info)).count();
-    let live = s.marks_snapshot().live_roots()
-        .filter(|(id, _)| s.session_untracked(id).is_some_and(here))
-        .count();
-    let cell = |caption: &'static str, value: El, last: bool| {
-        col().w(0.0).grow(1.0).min_w(0.0).px(12.0).py(9.0).gap(3.0)
-            .border_sides([0.0, if last { 0.0 } else { 1.0 }, 0.0, 0.0], p.border_muted)
+    if opencode_kit::path::is_scratch(dir) {
+        return None;
+    }
+    let changed = crate::files::workbench::changed(s, dir);
+    let tracking = crate::files::workbench::tracking(s, dir);
+    let (live, waiting) = s.marks_snapshot().live_roots()
+        .filter(|(id, _)| s.session_untracked(id).is_some_and(|info| info.directory.as_str() == dir))
+        .fold((0usize, 0usize), |(live, waiting), (_, needs)| (live + 1, waiting + usize::from(needs)));
+    let cell = |key: &'static str, caption: &'static str, value: String, ink: Color| {
+        col().key(key).w(0.0).grow(1.0).min_w(0.0).px(12.0).py(9.0).gap(3.0)
+            .role("button").label(format!("{caption}: {value}"))
+            .focus_inset(p).hover(p.hover).press(p.pressed)
             .child(text(caption.to_uppercase()).font(CAPTION).color(p.faint))
-            .child(value)
+            .child(text(value).font(TELEMETRY).color(ink).shrink().min_w(0.0).truncate_fade())
     };
-    let value = |label: String, aside: Option<String>| {
-        row().w_full().min_w(0.0).gap(6.0).center_y()
-            .child(text(label).font(TELEMETRY).color(p.text).shrink().min_w(0.0).truncate_fade())
-            .children(aside.map(|aside| text(aside).font(TELEMETRY).color(p.faint)))
-    };
-    let mut cells = vec![(t!("rune.ready.project"), value(project, None))];
-    if let Some(branch) = branch {
-        cells.push((t!("rune.ready.branch"), value(branch.to_owned(), tracking.map(|(ahead, behind)| format!("↑{ahead} ↓{behind}")))));
-    }
+    let mut cells = Vec::with_capacity(3);
     if let Some(changed) = changed {
-        cells.push((t!("rune.ready.changes"), value(if changed == 0 { "clean".to_owned() } else { changed.to_string() }, None)));
+        let (value, ink) = match changed {
+            0 => (t!("rune.ready.clean").to_owned(), p.muted),
+            n => (opencode_i18n::plural!("ui.git.files", n), p.text),
+        };
+        cells.push(cell("ready-changes", t!("rune.ready.changes"), value, ink)
+            .on_press(|s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, None, tx)));
     }
-    cells.push((t!("rune.ready.sessions"), value(sessions.to_string(), (live > 0).then(|| format!("{live} live")))));
+    if let Some((ahead, behind)) = tracking.filter(|&(ahead, behind)| ahead + behind > 0) {
+        cells.push(cell("ready-upstream", t!("rune.ready.upstream"), format!("↑{ahead} ↓{behind}"), p.text)
+            .on_press(crate::files::workbench::open_branches));
+    }
+    // Agents already at work here share this checkout with the one about to start.
+    if live > 0 {
+        let value = if waiting > 0 { format!("{live} live · {waiting} waiting") } else { format!("{live} live") };
+        cells.push(cell("ready-agents", t!("rune.ready.agents"), value, if waiting > 0 { p.warning } else { p.signal })
+            .on_press(crate::shell::activity::toggle));
+    }
+    if cells.is_empty() {
+        return None;
+    }
     let last = cells.len() - 1;
-    col().key("deck-readout").w_full().mb(-8.0).fill(p.bg_base).border(1.0, p.border_muted).a11y_hidden()
-        .child(row().w_full().h(24.0).px(12.0).center_y()
-            .border_sides([0.0, 0.0, 1.0, 0.0], p.border_muted)
-            .child(text(t!("rune.ready.title").to_uppercase()).font(CAPTION).color(p.faint)))
-        .child(row().w_full().children(cells.into_iter().enumerate()
-            .map(|(idx, (caption, value))| cell(caption, value, idx == last))))
+    Some(row().key("deck-readout").w_full().mb(-8.0).fill(p.bg_base).border(1.0, p.border_muted)
+        .children(cells.into_iter().enumerate().map(|(idx, cell)| {
+            cell.border_sides([0.0, if idx == last { 0.0 } else { 1.0 }, 0.0, 0.0], p.border_muted)
+        })))
 }
 
 thread_local! {
@@ -310,7 +317,7 @@ pub(super) fn run_summary(s: &App, p: &Pal, id: &str) -> Option<El> {
     let Some(path) = link else { return Some(line.help(label)); };
     let path = path.to_owned();
     Some(line.role("button").label(format!("{label} · View changes"))
-        .help(format!("{label} · Open {path} in Files Changed"))
+        .help(format!("{label} · Open {path} in Changes"))
         .radius(3.0).focus_inset(p).hover(p.hover).press(p.pressed)
         .child(text("View changes").font(UI_SMALL).color(p.action))
         .on_press(move |s: &mut App, tx: &mut Tx| crate::files::workbench::open(s, Some(&path), tx)))

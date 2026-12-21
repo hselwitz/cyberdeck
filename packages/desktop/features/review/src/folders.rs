@@ -66,6 +66,23 @@ impl SessionReview {
         }
     }
 
+    /// The untracked folders whose files aren't listed yet, in path order.
+    pub fn closed_folders(&self) -> Vec<&str> {
+        let mut paths: Vec<_> = self
+            .folders
+            .iter()
+            .filter(|(_, listing)| !matches!(listing, Listing::Ready { .. }))
+            .map(|(path, _)| path.as_str())
+            .collect();
+        paths.sort_unstable();
+        paths
+    }
+
+    /// Whether untracked folder `path` has files still to come: not read yet, or being read.
+    pub fn is_folder_pending(&self, path: &str) -> bool {
+        matches!(self.folders.get(path), Some(Listing::Unopened | Listing::Loading(_)))
+    }
+
     pub(crate) fn add_folder_nodes(&mut self) {
         insert_folder_nodes(&mut self.tree, self.folders.keys().map(String::as_str));
     }
@@ -247,6 +264,8 @@ pub(crate) fn apply_loaded(
         return;
     }
     let wrap = host.wrap_lines();
+    // A folder holding nothing but another folder has nothing to show, so that one opens too.
+    let mut only = None;
     {
         let review = host.review_mut();
         let (preferred_mode, expand_mode) = (review.diff_mode, review.expand_mode);
@@ -299,6 +318,9 @@ pub(crate) fn apply_loaded(
                     }
                 }
                 let scoped_entries = seen_files.len() + seen_folders.len();
+                if scoped_entries == 1 && !rows.more {
+                    only = seen_folders.into_iter().next();
+                }
                 if let Some(state) = sr.folders.get_mut(path) {
                     state.step(Event::Loaded(scoped_entries, rows.more));
                 }
@@ -342,5 +364,8 @@ pub(crate) fn apply_loaded(
         sr.stamp += 1;
     }
     host.on_review_changed(sid);
+    if let Some(folder) = only {
+        expand_folder(host, sid, &folder, true);
+    }
     tx.instant();
 }
