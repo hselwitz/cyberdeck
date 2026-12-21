@@ -35,7 +35,7 @@ pub fn micro_badge(p: &Pal, key: impl Into<String>, fill: Color, forced_ring: Co
         .h(BADGE_H)
         .px(BADGE_PX)
         .center()
-        .radius(BADGE_RADIUS)
+        .radius(if opencode_ui::style::cyberdeck(p) { 0.0 } else { BADGE_RADIUS })
         .fill(fill)
         .child(child);
     if p.forced {

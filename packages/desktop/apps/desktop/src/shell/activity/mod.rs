@@ -12,11 +12,11 @@ use opencode_kit::servers::ServerKey;
 use opencode_ui::palette::Pal;
 use rune::{Color, El, Tracked, el};
 
-pub(crate) use center::control;
+pub(crate) use center::{control, toggle};
 #[cfg(feature = "perf-monitor")]
 pub(crate) use detail::estimated_bytes;
 pub(crate) use detail::{disconnected, editing, observe};
-pub(crate) use runs::summary;
+pub(crate) use runs::{Mark, Trace, summary, trace};
 
 pub(crate) fn register(builder: &mut KernelBuilder<App>) {
     builder.register_slot(&detail::DETAILS);
@@ -72,7 +72,7 @@ impl Activity<'_> {
     pub(crate) fn ink(self, p: &Pal) -> Color {
         match self {
             Self::NeedsYou { .. } => p.warning,
-            Self::Working { .. } => p.accent,
+            Self::Working { .. } => p.signal,
             Self::Completed => p.success,
             Self::Failed => p.danger,
             Self::Stopped | Self::Idle => p.faint,
@@ -84,7 +84,7 @@ impl Activity<'_> {
             return None;
         }
         let ink = self.ink(p);
-        let dot = el().size(7.0, 7.0).radius(3.5).a11y_hidden();
+        let dot = el().size(7.0, 7.0).radius(1.0).a11y_hidden();
         if !matches!(self, Self::Working { .. }) {
             return Some(dot.fill(ink));
         }
@@ -96,7 +96,7 @@ impl Activity<'_> {
             stops: &[(0.0, 0.48), (0.12, 0.56), (0.38, 0.94), (0.5, 1.0), (0.62, 0.94), (0.88, 0.56), (1.0, 0.48)],
         };
         const DOTS: &[rune::DotCycleDot] =
-            &[rune::DotCycleDot { x: 0.0, y: 0.0, size: 7.0, radius: 3.5, still: 1.0, cycle: Some(PULSE) }];
+            &[rune::DotCycleDot { x: 0.0, y: 0.0, size: 7.0, radius: 1.0, still: 1.0, cycle: Some(PULSE) }];
         Some(dot.dot_cycle(rune::DotCycle { view: 7.0, color: ink, fps: PULSE.fps, dots: DOTS, essential: false }))
     }
 
@@ -197,6 +197,23 @@ pub(crate) fn for_row<'a>(s: &'a App, server: &ServerKey, id: &str, status: Stat
         Status::Unread => info.filter(|i| i.unread()).map_or(Activity::Idle, outcome),
         Status::Idle => Activity::Idle,
     }
+}
+
+/// A run's trace: a 4 × 8 pt cell per tool call, edits darkest and reads lightest, with the
+/// newest lit while the run is live. Decoration only: the summary beside it says the counts.
+pub(crate) fn trace_view(p: &Pal, trace: &Trace, live: bool) -> Option<El> {
+    let marks = trace.marks();
+    let last = marks.len().checked_sub(1)?;
+    Some(rune::row().key("run-trace").gap(1.0).center_y().a11y_hidden().children(marks.iter().enumerate().map(|(idx, mark)| {
+        let ink = match mark {
+            _ if live && idx == last => p.signal,
+            Mark::Edit => p.text,
+            Mark::Command => p.icon_muted,
+            Mark::Read | Mark::Search => p.icon_faint,
+            Mark::Other => p.border,
+        };
+        el().size(4.0, 8.0).fill(ink)
+    })))
 }
 
 pub(crate) fn line(p: &Pal, activity: Activity<'_>, elapsed: Option<&str>) -> El {

@@ -24,7 +24,8 @@ use crate::view::INSTANT;
 
 use super::scoped;
 use context::context_button;
-pub(crate) use context::{ContextSnapshot, context_snapshot};
+pub(crate) use context::{ContextSnapshot, context_snapshot, readout};
+pub(in crate::shell::view) use context::toggle_context_panel;
 
 /// Slot order of the bundled `context` usage ring trigger in `session.header`.
 const CONTEXT_ORDER: i64 = 10;
@@ -203,7 +204,8 @@ pub(in crate::shell::view) fn composer_context(
     info: &SessionInfo,
     snapshot: Option<ContextSnapshot>,
 ) -> Option<El> {
-    if !native_enabled(s, "context") {
+    // Cyberdeck's status bar reads the context out while it shows; the composer needn't again.
+    if !native_enabled(s, "context") || crate::shell::view::status_bar::shown(s) {
         return None;
     }
     context_button(s, p, info, None, false, "", snapshot)

@@ -248,7 +248,7 @@ pub(crate) fn decorate(
                         .focus_inset(&p)
                         .hover(p.hover)
                         .press(p.pressed)
-                        .child(icon(&icons::OUTLINE_UNDO, 14.0).color(p.accent))
+                        .child(icon(&icons::OUTLINE_UNDO, 14.0).color(p.icon))
                         .on_press(move |s: &mut App, tx: &mut Tx| {
                             apply(s, file.clone(), blocks.clone(), Some(index), tx)
                         }),

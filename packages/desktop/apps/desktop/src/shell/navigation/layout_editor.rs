@@ -188,7 +188,7 @@ pub fn view(s: &App, p: &Pal, cx: &Cx<App>) -> Vec<El> {
     let preview = col().key("navigation-layout-preview").w_full().padding(12.0).gap(4.0).radius(8.0).border(0.5, p.border_muted).fill(p.bg_deep)
         .children(
             [
-                ("nle-sample-1", t!("navigation.status.working"), "dev", None, "now", 2, p.accent),
+                ("nle-sample-1", t!("navigation.status.working"), "dev", None, "now", 2, p.signal),
                 ("nle-sample-2", t!("navigation.status.approval"), "sidebar-tests", None, "2m", 0, p.v1_icon_warning),
                 ("nle-sample-3", t!("navigation.status.unread"), "dev", Some("devbox"), "14m", 0, p.bg_accent),
                 ("nle-sample-4", t!("navigation.status.failed"), "redirects", None, "3h", 0, p.danger),

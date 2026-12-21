@@ -464,6 +464,10 @@ fn header_in_with_toggle(
             crate::panels::view::SIDE_SPRING
         })
         .child(collapsed_slot(s))
+        // Cyberdeck labels each panel at its top-left, as a rack's modules are: room allowing.
+        .children((scope.is_empty() && info.is_some() && !compact && !s.narrow()).then(|| {
+            text(t!("session.tab.session").to_uppercase()).key("panel-caption").font(opencode_ui::style::CAPTION).color(p.faint).ml(4.0).mr(6.0).a11y_hidden()
+        }))
         .child(crumbs)
         .child(actions)
         .children(scope.is_empty().then(|| el().key(ANCHOR).size(0.0, 28.0).pin(None, Some(10.0), Some(inset_end), None)));

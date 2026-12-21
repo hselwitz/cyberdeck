@@ -50,14 +50,14 @@ pub(super) fn filter_button(p: &Pal, files: &[Pick], scope: &Scope) -> El {
         } else {
             rune::Color::TRANSPARENT
         })
-        .child(icon(&icons::SLIDERS, 14.0).color(if active { p.accent } else { p.muted }))
+        .child(icon(&icons::SLIDERS, 14.0).color(if active { p.action } else { p.muted }))
         .child(
             text("This session")
                 .font(LABEL)
                 .color(if active { p.text } else { p.muted }),
         )
         .children((!active).then(|| text(count.to_string()).font(META).color(p.muted)))
-        .children(active.then(|| icon(&icons::CLOSE_SMALL, 13.0).color(p.accent)))
+        .children(active.then(|| icon(&icons::CLOSE_SMALL, 13.0).color(p.action)))
         .on_press(move |s: &mut App, tx: &mut Tx| {
             filter::set_scope(s, !active);
             tx.instant();
@@ -295,7 +295,10 @@ pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope, step: Stag
             .child(spacer());
         if count > 0 {
             foot = foot.child(
+                // Cut at 45° over the band's `layer1`, as the composer's send key is.
                 primary(p, "deck-prepare", "Prepare commit…")
+                    .corners([0.0, 6.0, 6.0, 6.0])
+                    .child(opencode_ui::chassis::chamfer(p.layer1, None, 0.0))
                     .on_press(|s: &mut App, tx: &mut Tx| stage(s, Stage::Message, tx)),
             );
         }

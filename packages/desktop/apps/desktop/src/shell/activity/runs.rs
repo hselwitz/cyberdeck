@@ -33,11 +33,51 @@ struct Totals {
     searches: usize,
     commands: usize,
     other: usize,
+    trace: Trace,
 }
 
 pub(crate) struct Summary {
     pub(crate) text: String,
     pub(crate) first: Option<Box<str>>,
+    pub(crate) trace: Trace,
+}
+
+/// How many of a run's latest tool calls its trace keeps.
+const TRACE: usize = 24;
+
+/// One successful tool call in a run's trace, by what it did.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Mark {
+    #[default]
+    Read,
+    Search,
+    Command,
+    Edit,
+    Other,
+}
+
+/// A run's latest tool calls, oldest first, inline: at most [`TRACE`], dropping the oldest.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Trace {
+    marks: [Mark; TRACE],
+    len: u8,
+}
+
+impl Trace {
+    fn push(&mut self, mark: Mark) {
+        let len = usize::from(self.len);
+        if len < TRACE {
+            self.marks[len] = mark;
+            self.len += 1;
+            return;
+        }
+        self.marks.rotate_left(1);
+        self.marks[TRACE - 1] = mark;
+    }
+
+    pub(crate) fn marks(&self) -> &[Mark] {
+        &self.marks[..usize::from(self.len)]
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -92,6 +132,14 @@ impl Totals {
             Kind::Other if changed.is_empty() => self.other += 1,
             _ => {}
         }
+        // A call that changed files is an edit, whatever the tool.
+        self.trace.push(match kind {
+            _ if !changed.is_empty() => Mark::Edit,
+            Kind::Read => Mark::Read,
+            Kind::Search => Mark::Search,
+            Kind::Command => Mark::Command,
+            Kind::Other => Mark::Other,
+        });
     }
 
     fn finish(&self) -> Summary {
@@ -113,7 +161,7 @@ impl Totals {
                 parts.push(format!("{count} {}", if count == 1 { one } else { many }));
             }
         }
-        Summary { text: parts.join(" · "), first: self.files.first().cloned() }
+        Summary { text: parts.join(" · "), first: self.files.first().cloned(), trace: self.trace }
     }
 }
 
@@ -201,6 +249,14 @@ pub(crate) fn summary<'a>(s: &'a App, session: &SessionInfo) -> Option<&'a Summa
             Some(summary)
         }
         _ => None,
+    })
+}
+
+/// The trace of `root`'s current run, or of its last one once it has finished.
+pub(crate) fn trace(s: &App, server: &ServerKey, root: &str) -> Option<Trace> {
+    s.kernel.slots.get(&RUNS).0.iter().find(|r| r.server == *server && *r.root == *root).map(|r| match &r.state {
+        State::Observing(totals) => totals.trace,
+        State::Finished { summary, .. } => summary.trace,
     })
 }
 

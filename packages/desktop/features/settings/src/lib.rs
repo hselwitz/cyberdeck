@@ -11,7 +11,6 @@
 #![forbid(unsafe_code)]
 
 pub mod host;
-mod mode_card;
 pub mod new_navigation;
 pub mod row_layout;
 pub mod jobs;
@@ -418,12 +417,10 @@ impl Settings {
         self.new_navigation.recent_list()
     }
 
-    /// The shell layout: top tabs for Tabs, the side column for the Sidebar.
+    /// The shell layout. Cyberdeck keeps only the side column: a saved or launched Tabs mode
+    /// (`--tab-layout horizontal`) still lays out the Sidebar, and the top strip is unreachable.
     pub fn effective_tab_layout(&self) -> TabLayout {
-        match self.new_navigation.mode {
-            new_navigation::NavMode::Tabs => TabLayout::Horizontal,
-            new_navigation::NavMode::Sessions => TabLayout::Vertical,
-        }
+        TabLayout::Vertical
     }
 
     /// UI scale multiplier derived from `appearance.fontSize` relative to the 14 px default.

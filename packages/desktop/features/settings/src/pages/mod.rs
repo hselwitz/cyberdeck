@@ -241,7 +241,7 @@ pub fn header(p: &Pal, title: &str, description: &str) -> El {
 pub fn header_with(p: &Pal, title: &str, description: &str, actions: Option<El>) -> El {
     row()
         .key("settings-tab-header")
-        .child(el().w(3.0).h(18.0).radius(1.5).fill(p.accent))
+        .child(el().w(3.0).h(18.0).radius(1.5).fill(p.action))
         .w_full()
         .gap(16.0)
         .child(

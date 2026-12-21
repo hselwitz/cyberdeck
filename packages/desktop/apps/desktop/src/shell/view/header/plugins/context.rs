@@ -78,6 +78,28 @@ pub(crate) fn context_snapshot(s: &App, sid: &str, t: Option<&Transcript>) -> Co
     ContextSnapshot { stamp: h.finish(), usage: Some(usage), open }
 }
 
+/// The session's context and spend, for the status bar.
+pub(crate) struct Readout {
+    /// Tokens in context once a step has measured them, and the share of the model's limit
+    /// when it's known.
+    pub(crate) tokens: Option<(u64, Option<u32>)>,
+    /// What the session has cost.
+    pub(crate) cost: f64,
+}
+
+pub(crate) fn readout(s: &App, sid: &str) -> Option<Readout> {
+    if !native_enabled(s, "context") {
+        return None;
+    }
+    let info = s.session_untracked(sid).filter(|info| !info.id.is_empty())?;
+    let usage = context_usage(s, info, None);
+    let tokens = match usage.reading {
+        MeterReading::Measured { total, percent } => Some((total, percent)),
+        MeterReading::Zero | MeterReading::Unmeasured => None,
+    };
+    Some(Readout { tokens, cost: usage.cost })
+}
+
 fn context_usage(s: &App, info: &SessionInfo, t: Option<&Transcript>) -> ContextUsage {
     let transcript = t.or_else(|| rune::Tracked::untracked(&s.transcripts).get(info.id.as_str()));
     let lookup = usage_lookup_for(s, info, transcript);
@@ -257,7 +279,7 @@ pub(super) fn context_button(
 
 /// Toggles the `context:main` side panel (waking and validating `context` before opening so a
 /// failed or deferred wake never opens an empty tab, and resolving `panel_root` for subagents).
-fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
+pub(in crate::shell::view) fn toggle_context_panel(app: &mut App, tx: &mut Tx) {
     let Some(session) = app.active_session_id().map(str::to_owned) else { return };
     let root = app.panel_root(&session).to_owned();
     let key = "context:main";

@@ -17,6 +17,10 @@ pub const HOVER_FADE: Anim = Anim::INSTANT;
 pub const UI: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04);
 pub const UI_MED: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0).tracking(-0.04);
 pub const UI_SMALL: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
+/// Cyberdeck's section and panel labels, set in upper case: tracked mono.
+pub const CAPTION: TextStyle = TextStyle::new(10.0, 500.0).mono().lh(14.0).tracking(1.4);
+/// Numbers and identifiers beside interface text (counts, timers, branches, spend): mono.
+pub const TELEMETRY: TextStyle = TextStyle::new(11.5, 450.0).mono().lh(16.0).features("\"tnum\"");
 pub const MD: TextStyle = TextStyle::new(14.0, 440.0).lh(22.4);
 pub const BUBBLE: TextStyle = TextStyle::new(14.0, 440.0).lh(21.0);
 pub const H1: TextStyle = TextStyle::new(17.0, 600.0).lh(24.0);
@@ -141,13 +145,19 @@ pub const CONTENT_W: f32 = 696.0;
 pub const DOCK_SIDE: f32 = 12.0;
 pub const DOCK_W: f32 = CONTENT_W + 2.0 * DOCK_SIDE;
 
-/// The composer box's corner radius: Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`).
-/// The new-session Easter egg's paddle grows out of the composer from this radius.
-pub const COMPOSER_RADIUS: f32 = 10.0;
+/// The composer box's corner radius. Desktop's form is `rounded-xl`, 10 px (`editor.tsx:254`);
+/// Cyberdeck squares it to 4 px. The new-session Easter egg's paddle grows out of the composer
+/// from this radius.
+pub const COMPOSER_RADIUS: f32 = 4.0;
+
+/// Whether `p` is Cyberdeck's own theme.
+pub fn cyberdeck(p: &Pal) -> bool {
+    crate::themes::all().get(p.theme).is_some_and(|theme| theme.id == "cyberdeck")
+}
 
 /// Graphite keeps a raised composer on both the light and dark workspace.
 pub fn composer_fill(p: &Pal) -> Color {
-    if p.dark || crate::themes::all().get(p.theme).is_some_and(|theme| theme.id == "cyberdeck") {
+    if p.dark || cyberdeck(p) {
         return p.layer1;
     }
     p.bg_base
@@ -518,6 +528,8 @@ pub fn markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
         // `diagram::frame`), and it still opens full size to be read whole.
         .diagram_min_scale(DIAGRAM_MIN_SCALE)
         .syntax_theme(p.syntax.syntax(rune_kit::syntax::SyntaxTheme::from_kit(k), p.diff_add, p.diff_del));
+    // Cyberdeck's panels are flush and square, so its code and tables are too.
+    let md = if cyberdeck(p) { md.code_block_radius(0.0).table_radius(0.0) } else { md };
     if readable {
         md.strong_weight(600.0)
             .prose_width(width.min(560.0))

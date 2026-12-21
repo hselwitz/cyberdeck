@@ -110,8 +110,10 @@ fn tab_pill_shell(
         .radius(6.0)
         .focus_inset(p)
         .hover_group()
-        .fill(if active { p.layer2 } else { Color::TRANSPARENT })
-        .hover(if active { p.layer2 } else { p.hover })
+        // The active tab is one face with its top-left corner cut at 45°, as the composer's is,
+        // and its other corners square, as Cyberdeck's mark is; a hover leaves it as it is.
+        .shape(if active { opencode_ui::chassis::chamfered([width, 28.0], p.layer2) } else { rune::Shape::new() })
+        .hover(if active { Color::TRANSPARENT } else { p.hover })
         .hover_motion(INSTANT, INSTANT)
 }
 

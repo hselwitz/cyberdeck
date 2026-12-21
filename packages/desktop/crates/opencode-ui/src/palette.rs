@@ -9,6 +9,10 @@ use rune::{Color, El, Shadow, Theme};
 use rune_kit::{Kit, ScrollBarStyle};
 use rune_kit::syntax::SyntaxTheme;
 
+mod mix;
+pub use mix::{flat, over};
+pub(crate) use mix::mix_lab;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Pal {
     pub dark: bool,
@@ -33,6 +37,12 @@ pub struct Pal {
     pub muted: Color,
     pub faint: Color,
     pub accent: Color,
+    /// `state-fg-live`: a working agent's light and the mark's return. A theme that names none
+    /// keeps `accent`.
+    pub signal: Color,
+    /// `text-text-action`: selection markers, active tools and a tool call's verbs. A theme that
+    /// names none keeps `accent`.
+    pub action: Color,
     pub icon: Color,
     pub icon_muted: Color,
     pub icon_faint: Color,
@@ -464,6 +474,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
     let c = |n: &str| resolve_color(&t, &fallback, dark, n);
     let avatar = |n: &str| (c(&format!("avatar-bg-{n}")), c(&format!("avatar-border-{n}")));
     let text = c("text-text-base");
+    let accent = c("text-text-accent");
     let layer2 = c("background-bg-layer-02");
     let bg_accent = c("background-bg-accent");
     let themed = theme > 0 && !fell_back;
@@ -506,7 +517,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         term_fg: oc2("text-stronger", "#ededed", "#171717"),
         diff_add, diff_del, accent_hover: c("text-text-accent-hover"), code_bg,
         danger_bg: c("state-bg-danger"), danger_border: c("state-border-danger"),
-        diff: diff_ink(&t, themed, dark, diff_add, diff_del, text, code_bg, bg_accent),
+        diff: diff_ink(&t, themed, crate::themes::all().get(theme).is_some_and(|x| x.id == "cyberdeck"), dark, diff_add, diff_del, text, code_bg, bg_accent),
         v2: V2 {
             bg_inverse: c("background-bg-inverse"), bg_code_path: c("background-bg-code-path"),
             text_inverse: c("text-text-inverse"), text_code_accent: c("text-text-code-accent"),
@@ -531,7 +542,9 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         bg_base: c("background-bg-base"), bg_deep: c("background-bg-deep"),
         layer1: c("background-bg-layer-01"), layer2, layer3: c("background-bg-layer-03"),
         contrast: c("background-bg-contrast"), text, muted: c("text-text-muted"),
-        faint: c("text-text-faint"), accent: c("text-text-accent"),
+        faint: c("text-text-faint"), accent,
+        signal: t.try_color("state-fg-live").unwrap_or(accent),
+        action: t.try_color("text-text-action").unwrap_or(accent),
         icon: c("icon-icon-base"), icon_muted: c("icon-icon-muted"),
         icon_faint: c("icon-icon-faint"), icon_contrast: c("icon-icon-contrast"),
         border: c("border-border-base"), border_muted: c("border-border-muted"),
@@ -549,7 +562,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         interactive: c("icon-interactive-base"), search_bg: t.alpha(layer2, 0.6),
         // color-mix(in oklch, text-base 8%, transparent)
         inline_code_bg: t.alpha(text, 0.08),
-        selection: t.alpha(c("text-text-accent"), 0.3),
+        selection: t.alpha(accent, 0.3),
         field_selection: crate::field_selection::field_selection(dark, active_sel, (is_contrast(theme) || (raised && !cfg!(target_os = "macos"))).then(|| (bg_accent, c("text-text-contrast"))), |c, a| t.alpha(c, a)),
         timeline_selection: if dark { t.alpha(c("blue-400"), 0.25) } else { t.alpha(c("blue-1100"), 0.1) },
         cancelled: pick("state-fg-warning", "yellow-900"),
@@ -616,12 +629,13 @@ fn elevation(c: &impl Fn(&str) -> Color, dark: bool, far: f32) -> [Shadow; 4] {
 /// Pierre's diff colours over Desktop's v2 green and red ramps; a theme without those ramps
 /// tints with its own diff colours instead.
 #[allow(clippy::too_many_arguments)]
-fn diff_ink(t: &Theme, themed: bool, dark: bool, add: Color, del: Color, text: Color, bg: Color, bg_accent: Color) -> DiffInk {
+fn diff_ink(t: &Theme, themed: bool, deck: bool, dark: bool, add: Color, del: Color, text: Color, bg: Color, bg_accent: Color) -> DiffInk {
     let ramp = |name: &str, or: Color| if themed { or } else { t.try_color(name).unwrap_or(or) };
     let hex = |s: &str, or: Color| if themed { or } else { hex_or(s, or) };
     let (green, red) = (ramp("green-600", add), ramp("red-600", del));
     let fill = if dark { 0.1 } else { 0.05 };
-    let word = if dark { 0.4 } else { 0.2 };
+    // Cyberdeck's dark diff inks are pale, so a 40% wash under a changed word buries its text.
+    let word = if dark && !deck { 0.4 } else { 0.2 };
     let mixer = if dark { Color::WHITE } else { Color::BLACK };
     let add_fill = if dark { ramp("green-800", add) } else { green };
     DiffInk {
@@ -648,50 +662,6 @@ fn diff_ink(t: &Theme, themed: bool, dark: bool, add: Color, del: Color, text: C
     }
 }
 
-/// `c` at opacity `a` laid over the opaque `bg` as Chromium paints it, in sRGB: Skia
-/// premultiplies the colour into 8 bits, adds the backdrop's share and rounds, so 6% accent
-/// over `#151515` comes out `#181a23` where exact arithmetic gives `#171922`. Opaque, so it
-/// paints alike in either blend mode.
-pub fn over(bg: Color, c: Color, a: f32) -> Color {
-    use rune::color::{srgb_decode, srgb_encode};
-    let m = |b: f32, f: f32| srgb_decode(((a * srgb_encode(f) * 255.0).round() + (1.0 - a) * srgb_encode(b) * 255.0).round() / 255.0);
-    Color { r: m(bg.r, c.r), g: m(bg.g, c.g), b: m(bg.b, c.b), a: 1.0 }
-}
-
-/// `top` over the opaque `bottom`, blended in sRGB as a browser does, as one opaque colour.
-pub fn flat(top: Color, bottom: Color) -> Color {
-    let srgb = |c: Color| {
-        let h = c.hex();
-        [1, 3, 5].map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0) as f32)
-    };
-    let (t, b) = (srgb(top), srgb(bottom));
-    let m = |i: usize| (t[i] * top.a + b[i] * (1.0 - top.a)).round() as u8;
-    rune::color::hex(&format!("#{:02x}{:02x}{:02x}", m(0), m(1), m(2))).unwrap_or(bottom)
-}
-
-/// `t` of the way from `a` to `b` in CIE Lab, as CSS `color-mix(in lab, a, b t)` mixes:
-/// session-ui's `--diffs-bg-separator-override`.
-pub(crate) fn mix_lab(a: Color, b: Color, t: f32) -> Color {
-    const M: [[f32; 3]; 3] = [[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]];
-    const INV: [[f32; 3]; 3] = [[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.2040, 1.0570]];
-    const WHITE: [f32; 3] = [0.9505, 1.0, 1.089];
-    let f = |v: f32| if v > 0.008856 { v.cbrt() } else { 7.787 * v + 16.0 / 116.0 };
-    let finv = |v: f32| {
-        let v3 = v * v * v;
-        if v3 > 0.008856 { v3 } else { (v - 16.0 / 116.0) / 7.787 }
-    };
-    let lab = |c: Color| {
-        let xyz = M.map(|r| r[0] * c.r + r[1] * c.g + r[2] * c.b);
-        let [x, y, z] = [0, 1, 2].map(|i| f(xyz[i] / WHITE[i]));
-        [116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)]
-    };
-    let (la, lb) = (lab(a), lab(b));
-    let [l, aa, bb] = [0, 1, 2].map(|i| la[i] + (lb[i] - la[i]) * t);
-    let y = (l + 16.0) / 116.0;
-    let xyz = [finv(y + aa / 500.0) * WHITE[0], finv(y) * WHITE[1], finv(y - bb / 200.0) * WHITE[2]];
-    let [r, g, b2] = INV.map(|r| (r[0] * xyz[0] + r[1] * xyz[1] + r[2] * xyz[2]).clamp(0.0, 1.0));
-    Color { r, g, b: b2, a: a.a + (b.a - a.a) * t }
-}
 fn insert_bounded<K: Eq + std::hash::Hash, V>(map: &mut HashMap<K, Arc<V>>, key: K, value: &Arc<V>) {
     if map.len() >= MAX_PALETTE_CACHE && !map.contains_key(&key) { map.clear(); }
     map.insert(key, Arc::clone(value));

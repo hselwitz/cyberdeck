@@ -20,6 +20,8 @@ mod chrome;
 mod composer;
 mod draft;
 pub(crate) mod graphite;
+#[cfg(not(target_arch = "wasm32"))]
+mod browser_size;
 pub(crate) mod draft_location;
 mod header;
 mod header_fit;
@@ -38,6 +40,7 @@ mod regions;
 mod rhythm_stories;
 mod safe_area;
 mod session;
+mod status_bar;
 mod settings_window;
 pub(crate) mod server_unavailable;
 pub(crate) mod sidebar;
@@ -340,7 +343,7 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
         // A resize across the breakpoint reaches the drawers in the frame it lands.
         .on_layout_tx(|s: &mut App, rect, tx: &mut Tx| {
             #[cfg(not(target_arch = "wasm32"))]
-            let closed_popup = observe_browser_window_size(s, rect[2], rect[3]);
+            let closed_popup = browser_size::observe(s, rect[2], rect[3]);
             #[cfg(target_arch = "wasm32")]
             let closed_popup = false;
             let flipped = s.observe_app_link_window_rect(rect, tx);
@@ -370,39 +373,6 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
         .child(crate::knobs::layer(s, p.dark))
 }
 
-/// Skips `DerefMut` on `Tracked<BrowserPane>` when the root window size is invalid or unchanged.
-/// Keyed by `(Tracked::id, host_ptr)` so concurrent windows on the same thread and replaced panes never collide.
-#[cfg(not(target_arch = "wasm32"))]
-fn observe_browser_window_size(s: &mut App, w: f32, h: f32) -> bool {
-    if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
-        return false;
-    }
-    const CAP: usize = 32;
-    thread_local! {
-        static LAST: std::cell::RefCell<Vec<((u64, usize), (u32, u32))>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-    let key = {
-        let b = rune::Tracked::untracked(&s.workspace_panes.browser);
-        (rune::Tracked::id(&s.workspace_panes.browser), std::ptr::from_ref(&b.host) as usize)
-    };
-    let bits = (w.to_bits(), h.to_bits());
-    if LAST.with_borrow(|entries| entries.iter().any(|(k, v)| *k == key && *v == bits)) {
-        return false;
-    }
-    let closed = s.workspace_panes.browser.host.observe_window_size(w, h);
-    LAST.with_borrow_mut(|entries| {
-        if let Some((_, v)) = entries.iter_mut().find(|(k, _)| *k == key) {
-            *v = bits;
-        } else {
-            if entries.len() >= CAP {
-                entries.remove(0);
-            }
-            entries.push((key, bits));
-        }
-    });
-    closed
-}
-
 /// Whether the routed session's conversation timeline is currently drawn in [`shell`] (not
 /// occluded by inline Settings at `:381`, a standalone Settings window, a narrow mobile panel tab,
 /// or a held tab transition).
@@ -427,7 +397,9 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     let sidebar_dragging = matches!(sidebar_drag, sidebar::Resize::Dragging(_));
     let side_tabs = s.shows_sidebar();
     // A narrow window's panel runs edge to edge, 1 pt clear for its outline (`--shell-inline-inset`).
-    let inset = if s.narrow() { 1.0 } else { 8.0 };
+    // Cyberdeck's wide panels sit flush in the chassis, split by 1 pt seams rather than gaps.
+    let flush = !s.narrow();
+    let inset = if flush { 0.0 } else { 1.0 };
     let open = *s.sidebar_open && side_tabs;
     // The side region's width comes from the row's while it's open or sliding shut (it keeps the
     // last as the far end of a close's travel); shut, nothing reads it, so a resize runs no view.
@@ -509,17 +481,25 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     let surface = |frame: El| {
         let frame = frame.grow(1.0).shrink().min_w(0.0).min_h(0.0).ml(sb.panel_inset_x).mt(chrome().top()).mr(sb.panel_inset_x).mb(sb.panel_mb)
             .fill(p.bg_base);
-        let frame = if chrome().workspace_header() { frame.border(1.0, p.border_muted) } else { frame.elevate(p.raised) };
-        let frame = if sb.narrow_bleed_x { frame.corners([10.0, 10.0, 0.0, 0.0]) } else { frame.radius(10.0) };
+        // A flush panel's seams are drawn over its page (`panel`), which would cover a border.
+        let frame = if flush {
+            frame
+        } else if chrome().workspace_header() {
+            frame.border(1.0, p.border_muted)
+        } else {
+            frame.elevate(p.raised)
+        };
+        let frame = if flush { frame } else if sb.narrow_bleed_x { frame.corners([10.0, 10.0, 0.0, 0.0]) } else { frame.radius(10.0) };
         if sw {
             let frame = frame.motion(Spring::NONE).motion_snaps();
             if switching { frame.raise() } else { frame }
         } else if switching { frame.motion(GLIDE).raise() } else { frame.motion(crate::panels::view::SIDE_SPRING).motion_snaps() }
     };
-    let top_r = if !s.narrow() && !s.settings_open() && session::pose::timeline_owns_pose(s).is_some() { 0.0 } else { 10.0 };
+    // Flush panels have square corners; a narrow window's keep Desktop's 10 pt.
+    let top_r = if flush { 0.0 } else { 10.0 };
     let bottom_switcher_shown = chrome().bottom && kb <= 0.0 && !kb_resizes;
-    let drop_bot_r = if sb.narrow_bleed_x { 0.0 } else { 10.0 };
-    let bot_r = if sb.narrow_bleed_x || (!bottom_switcher_shown && crate::surfaces::files::narrow_owns_pose(s)) { 0.0 } else { 10.0 };
+    let drop_bot_r = if flush || sb.narrow_bleed_x { 0.0 } else { 10.0 };
+    let bot_r = if flush || sb.narrow_bleed_x || (!bottom_switcher_shown && crate::surfaces::files::narrow_owns_pose(s)) { 0.0 } else { 10.0 };
     // On wide desktop `Route::Session` with no bottom panel/dock or debug bar touching the outer
     // 10 pt bottom corners, the centered composer dock sits inset on `p.bg_base` inside `surface`'s
     // rounded frame; using axis-aligned `clip_soft(0.0)` avoids a full-panel rounded-clip render pass.
@@ -560,7 +540,7 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
             Route::Session { id, .. } => session_page(s, p, id),
             Route::Draft(_) => draft_region(s, p, panel_sz),
         } });
-    let drop_overlay = crate::dropzone::overlay(s, p, panel_sz).clip_corners([10.0, 10.0, drop_bot_r, drop_bot_r]);
+    let drop_overlay = crate::dropzone::overlay(s, p, panel_sz).clip_corners([top_r, top_r, drop_bot_r, drop_bot_r]);
     let page = col()
         .key("panel")
         .role("main")
@@ -570,7 +550,9 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
             side.menu.close();
         })
         .child(panel_body)
-        .child(drop_overlay);
+        .child(drop_overlay)
+        // Along the top and toward the sidebar; the side region draws its own.
+        .children(flush.then(|| opencode_ui::chassis::seams(p, [1.0, 0.0, 0.0, if s.sidebar_shown_w() > 0.0 { 1.0 } else { 0.0 }])));
     #[cfg(not(target_arch = "wasm32"))]
     let page = crate::dropzone::page(page);
     let panel = if area.inset_l + area.inset_r + area.inset_b > 0.0 || sb.narrow_bleed_x {
@@ -702,7 +684,8 @@ fn shell(s: &App, cx: &mut Cx<App>, zoom: f32) -> El {
     }
     // One unconditional shape whether `window.right` / `window.bottom` hold anything or not: a
     // plugin filling its slot mustn't move `window-main` under a new path and reset scroll views.
-    let window = col().key("window-column").w_full().h_full().child(body).children(bottom.elements).children(touch_bar).pb(foot_clear);
+    // Cyberdeck's status bar runs along the foot, under the sidebar and every panel.
+    let window = col().key("window-column").w_full().h_full().child(body).children(bottom.elements).children(status_bar::bar(s, p)).children(touch_bar).pb(foot_clear);
     // The subagent activity list and its full-window dismiss layer mount on this column,
     // outside the page. It also owns the side and bottom panes, so drops there reach the prompt.
     let window = crate::dropzone::screen(window, covered);
