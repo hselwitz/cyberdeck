@@ -424,14 +424,15 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
     if (headerEnd.length > 0) {
         headerItems.push(ui.row({ gap: 8, align: "center" }, headerEnd));
     }
-    // `session-review-v2-sidebar-header`: 48 tall, 46 in past the toggle, 16 from the end; with the
+    // `session-review-v2-sidebar-header` (36 tall in Cyberdeck, level with the Git panel's tabs),
+    // 46 in past the toggle, 16 from the end; with the
     // sidebar on the end edge the toggle is at its end (`data-sidebar-side="end"`: `8px 46px`).
     const atEnd = side === "end";
     const header = ui.row(
         {
             key: "review-sidebar-header",
             w: "full",
-            h: 48,
+            h: 36,
             pl: atEnd ? 8 : 46,
             pr: atEnd ? 46 : 16,
             gap: 8,
@@ -518,7 +519,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
     //   segments: 2*80=160 (two 2x40 segmented controls) + 12 gap = 172; +48 Open in (28+20) + 12 = 232
     //   meta (shut): 220 (~118 title+chevron + 50 counts + 28 counter + 2*8 gaps + 8 pr)
     // Totals: 340 pt open / 598 pt shut with Open in; 280 pt open / 538 pt shut without.
-    const minSingleRowW = (opened ? 20 : 58) + 16 + 72 + (active ? 232 : 172) + (opened ? 0 : 220);
+    const minSingleRowW = (opened ? 20 : 58) + 16 + (opened ? 0 : 72) + (active ? 232 : 172) + (opened ? 0 : 220);
     // Keep all controls on one line in a typical workbench beside the file tree.
     // Two 28 pt arrows, 6 pt segment gaps, 8 pt inner gaps and 16 pt padding.
     const tight = opened && mainWidth > 0 && mainWidth < minSingleRowW;
@@ -571,7 +572,9 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                     panel.focus(env, sid, order[next]);
                 };
             }
-            start.push(
+            // With the file list open, its rows (and J / K from one) pick the file: the arrows
+            // stand only while it is shut.
+            if (!opened) start.push(
                 arrow(
                     env,
                     view,
@@ -583,7 +586,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                     tight
                 )
             );
-            start.push(
+            if (!opened) start.push(
                 arrow(
                     env,
                     view,
@@ -647,7 +650,8 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                     },
                 })
             );
-            // 48 tall with its rule inside (`session-review-v2-toolbar`: `h-12`, border-box). Shut, it
+            // 36 tall with its rule inside (`session-review-v2-toolbar` is `h-12`; Cyberdeck matches
+            // the Git panel's tabs). Shut, it
             // leaves the toggle 46: at its start, or at its end with the sidebar on the end edge.
             // When `mainWidth` cannot fit one row (`minSingleRowW` above), stack onto two rows with
             // `wrap: true` on the action row so totals, counters, arrows, and Open in stay visible and
@@ -666,7 +670,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                         {
                             key: "review-toolbar",
                             w: "full",
-                            h: 48,
+                            h: 36,
                             pl: opened || shutEnd ? 8 : 46,
                             pr: shutEnd ? 46 : 8,
                             gap: 4,
@@ -694,7 +698,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, main
                     ui.divider({ color: "border-base" }),
                 ]);
             }
-            return ui.col({ w: "full", h: 48, shrink: false }, [
+            return ui.col({ w: "full", h: 36, shrink: false }, [
                 ui.row(
                     {
                         key: "review-toolbar",

@@ -211,7 +211,7 @@ function sidebar(env, view, props, tree, path, side) {
                 {
                     key: "files-sidebar-header",
                     w: "full",
-                    h: 48,
+                    h: 36,
                     pl: atEnd ? 16 : 54,
                     pr: atEnd ? 54 : 16,
                     gap: 8,
@@ -296,7 +296,7 @@ panel.wide = function (env, view, props) {
                         {
                             key: "files-toolbar",
                             w: "full",
-                            h: 47,
+                            h: 35,
                             pl: atEnd ? 8 : 54,
                             pr: atEnd ? 54 : 12,
                             gap: 8,

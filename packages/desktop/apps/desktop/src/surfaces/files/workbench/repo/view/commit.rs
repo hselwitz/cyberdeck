@@ -331,15 +331,23 @@ pub(super) fn footer(s: &App, p: &Pal, files: &[Pick], scope: &Scope) -> El {
         .fill(p.bg_base)
         .child(field)
         .children((count > 0).then_some(generate));
-    // Cut at 45° over the bar's `layer1`, as the composer's send key is.
-    let commit = primary(p, "deck-commit", t!("ui.git.commit"))
-        .corners([0.0, 6.0, 6.0, 6.0])
-        .child(opencode_ui::chassis::chamfer(p.layer1, None, 0.0))
-        .help(t!("ui.git.commitHelp"));
-    let commit = if count > 0 && !blank {
+    // Cut at 45° over the bar's `layer1`, as the composer's send key is. With nothing to commit
+    // it goes quiet (a `layer2` key with muted words) rather than fading the bright key, which
+    // in dark still reads as lit.
+    let can_commit = count > 0 && !blank;
+    let commit = if can_commit {
+        primary(p, "deck-commit", t!("ui.git.commit"))
+    } else {
+        row().key("deck-commit").role("button").label(t!("ui.git.commit")).h(28.0).px(11.0).center().radius(6.0)
+            .fill(p.layer2).child(text(t!("ui.git.commit")).font(LABEL).color(p.faint))
+    }
+    .corners([0.0, 6.0, 6.0, 6.0])
+    .child(opencode_ui::chassis::chamfer(p.layer1, None, 0.0))
+    .help(t!("ui.git.commitHelp"));
+    let commit = if can_commit {
         commit.on_press(|s: &mut App, tx: &mut Tx| start(s, Action::Commit, tx))
     } else {
-        commit.disabled(true).opacity(0.45)
+        commit.disabled(true)
     };
     let mut foot = band(p)
         .h(42.0)

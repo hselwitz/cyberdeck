@@ -44,7 +44,8 @@ static CHEVRON_RIGHT: Icon = Icon {
 fn sidebar_toggle_shell(p: &Pal, key: &'static str, open: bool, disabled: bool, end: bool) -> El {
     // `session-review-v2-sidebar-toggle`: 8 from the inline start, or from the inline end with
     // the sidebar on the end edge (`data-sidebar-side="end"`).
-    let b = if end { el().pin(None, Some(9.5), Some(8.0), None) } else { el().absolute(8.0, 9.5) };
+    // 4 from the top centres it in the 36-tall header band.
+    let b = if end { el().pin(None, Some(4.0), Some(8.0), None) } else { el().absolute(8.0, 4.0) };
     // Flatten disabled 50% opacity directly into fill + ink so neither unselected nor locked-open
     // toggles allocate an isolated GPU `Disposition::Render` layer: transparent fills scale ink
     // alpha directly, and filled toggles dim the fill and pre-blend `flat(icon, flat(fill, bg))`
@@ -81,7 +82,7 @@ fn sidebar_toggle_shell(p: &Pal, key: &'static str, open: bool, disabled: bool, 
         .hover_motion(INSTANT, INSTANT)
 }
 
-/// The tree toggle (`SessionReviewV2SidebarToggle`): 36 × 28 at 8, 9.5 from the panel's corner
+/// The tree toggle (`SessionReviewV2SidebarToggle`): 36 × 28 at 8, 4 from the panel's corner
 /// at its start, or at its `end` with the sidebar there, on `layer-02` while the tree shows.
 pub fn sidebar_toggle<S: 'static>(
     p: &Pal,
