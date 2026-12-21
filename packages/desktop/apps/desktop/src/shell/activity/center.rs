@@ -500,8 +500,13 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .shape(opencode_ui::chassis::chamfered_ring([width, HEADER_H], p.bg_base, p.border))
         .child(text("ACTIVITY").font(CAPTION).color(p.text))
         .children((live > 0).then(|| gauge(p, waiting, working)))
-        .child(text(format!("{live} LIVE")).font(STEP).color(if live > 0 { p.text } else { p.faint }))
-        .children((waiting > 0).then(|| text(format!("· {waiting} WAITING")).font(STEP).color(p.warning)));
+        .child(
+            row()
+                .gap(6.0)
+                .center_y()
+                .child(text(format!("{live} LIVE")).font(STEP).color(if live > 0 { p.text } else { p.faint }))
+                .children((waiting > 0).then(|| text(format!("· {waiting} WAITING")).font(STEP).color(p.warning))),
+        );
     // The body carries the outline on from the header: its sides and its bottom.
     let body = col().w_full().px(1.0).pb(1.0).fill(p.border).child(
         col()
@@ -534,3 +539,14 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .on_press(close);
     vec![dismiss, panel]
 }
+
+// Activity open over the fixture, whose runs include two waiting for you (`--scene activity`).
+#[cfg(not(target_arch = "wasm32"))]
+rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
+    ("activity", |s| {
+        crate::open_scene(s);
+        let selected = entries(s).first().map(|item| item.id.to_owned());
+        s.kernel.slots.get_mut(&CENTER).step(Event::Open { selected, restore: None });
+        s.on_overlay_opened(OVERLAY, None);
+    }),
+]);
