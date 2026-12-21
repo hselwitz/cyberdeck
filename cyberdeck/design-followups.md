@@ -8,16 +8,21 @@ The Changes artboard is mostly built. What shipped: every change shown by defaul
 
 1. **One long diff of all files.** The artboard stacks every changed file in one scrolling diff, with new files folded to a line such as "New file · 122 lines · Show". The review plugin ([panel.js](../packages/desktop/plugins/review/panel.js)) shows one file at a time on purpose, to match upstream's SessionReviewV2. This needs a rework of that plugin. Keep the one-file view as a toggle. It is the largest remaining win for reviewing an agent's work across files, and the riskiest.
 2. **Merge the review band into the native band.** The plugin's 36 pt band (source picker, totals, Open in, line folding, Unified / Split) still sits under the native Changes / History band. Its state lives in the plugin's store (`Store.Value("diff")`, `Store.Value("panel")`, the document's source). Moving the controls into [repo/view.rs](../packages/desktop/apps/desktop/src/surfaces/files/workbench/repo/view.rs) needs a plugin-host bridge for those values. Then drop the plugin band in the workbench. With the file list open, the band's main side now holds only the right-hand controls.
-3. **Show the keys.** Nothing on screen mentions J / K (next file) or X (include the open file). The artboard's hint still says Space, but a focused row uses Space to open itself, so X replaced it. Add a one-line hint under the file list, and correct the artboard. The keys work only while a file-list row has focus ([keys.rs](../packages/desktop/apps/desktop/src/plugin_host/native/diff/keys.rs)). Anywhere else, a letter still starts a prompt.
+3. **Correct the artboard's hint.** The list now shows J / K and X under it. The artboard still says Space, but a focused row uses Space to open itself. The keys work only while a file-list row has focus ([keys.rs](../packages/desktop/apps/desktop/src/plugin_host/native/diff/keys.rs)). Anywhere else, a letter still starts a prompt.
 4. **Discard from a row menu.** Pass one took the trash button out of the file list. Discard now lives only in the diff's file header. The artboard puts it in a row's menu.
 5. **Review from the activity line.** The collapsed "Edited LibraryView.tsx" line in a turn isn't pressable. Review lives on the Changed files card ([turn_diff.rs](../packages/desktop/crates/session-view/src/turn_diff.rs)), which needs Settings › Timeline › Changed files. That setting now defaults to on, but saved settings keep their old value.
 6. **Shorter error keys.** The Git panel's messages moved into en.json under generated names such as `ui.git.error.modelUnavailableReviewThe`. Rename them to short, intent-based keys when next touching those files.
 
-7. **What the sandbox shows** (see Testing notes). In the file tree, modified files (README.md, theme.css) show no M letter and no line counts, while added and deleted files show A and D. A file with one block staged in Git and one not looks like any other modified file. The changed binary (assets/logo.png) has no commit checkbox, and nothing says why.
+7. **What the sandbox shows** (see Testing notes). In the file tree, modified files (README.md, theme.css) show no M letter and no line counts, while added and deleted files show A and D. A file with one block staged in Git and one not looks like any other modified file.
+
+8. **The narrow counter.** With the file list closed, the review band counts the files read so far (3/8), while the tab counts every changed file (9). They differ while a new folder is unopened.
 
 The grouped list appears only when the panel shows every change, the session touched at least one file, and the window isn't narrow. The narrow Changes view is unchanged.
 
 ## Elsewhere
+
+- **Home.** Rows are sparse: a title, a project and a time. It could show what each session changed and what is waiting, as Activity does.
+- **Piped commands.** A permission for `curl … | jq …` arrives as separate resources, so the card and Activity show two lines with no pipe between them. The request itself would have to carry the original command.
 
 - **Graphite light theme.** It hasn't had a full pass since the dark-mode work. Check its panels, the commit bar and the transcript cards against the Cyberdeck theme.
 - **Clippy and warnings.** Deferred. Builds print old warnings: unused `SlashRun` in plugin_host/mod.rs, a private `RunOutcome` in timeline-extras, and the unused `emit_line_vkey`, `is_pinned_top` and `bind_top_anchor`. Fold these into that cleanup.
