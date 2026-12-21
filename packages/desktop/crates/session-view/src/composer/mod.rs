@@ -535,7 +535,11 @@ pub fn submit_surface(base: El, p: &Pal, live: bool) -> El {
     let dim = |c: Color| c.alpha(c.a * a);
     let shadow = |y: f32, blur: f32, spread: f32, color: Color, inset: bool| Shadow { y, blur, spread, color: dim(color), inset, ..Shadow::default() };
     let (white, black) = (Color::WHITE, Color::BLACK);
-    let elevation = if p.dark {
+    // Cyberdeck's keys are flat: no sheen or drop to light up a key there's nothing to send with.
+    let deck = opencode_ui::style::cyberdeck(p);
+    let elevation = if deck {
+        vec![]
+    } else if p.dark {
         vec![
             shadow(1.0, 2.0, 0.0, black.alpha(0.4), false),
             shadow(0.0, 0.0, 0.5, p.q.submit_ring, false),
@@ -552,7 +556,7 @@ pub fn submit_surface(base: El, p: &Pal, live: bool) -> El {
     let b = elevation
         .into_iter()
         .fold(base.fill(dim(p.q.submit)), El::box_shadow)
-        .gradient(white.alpha((if p.dark { 0.6 } else { 0.2 }) * a), white.alpha(0.0))
+        .gradient(white.alpha(if deck { 0.0 } else { (if p.dark { 0.6 } else { 0.2 }) * a }), white.alpha(0.0))
         .motion(Spring::NONE)
         .motion_intent(MotionIntent::CUT);
     if !live {

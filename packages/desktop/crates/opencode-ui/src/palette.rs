@@ -517,7 +517,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         term_fg: oc2("text-stronger", "#ededed", "#171717"),
         diff_add, diff_del, accent_hover: c("text-text-accent-hover"), code_bg,
         danger_bg: c("state-bg-danger"), danger_border: c("state-border-danger"),
-        diff: diff_ink(&t, themed, dark, diff_add, diff_del, text, code_bg, bg_accent),
+        diff: diff_ink(&t, themed, crate::themes::all().get(theme).is_some_and(|x| x.id == "cyberdeck"), dark, diff_add, diff_del, text, code_bg, bg_accent),
         v2: V2 {
             bg_inverse: c("background-bg-inverse"), bg_code_path: c("background-bg-code-path"),
             text_inverse: c("text-text-inverse"), text_code_accent: c("text-text-code-accent"),
@@ -629,12 +629,13 @@ fn elevation(c: &impl Fn(&str) -> Color, dark: bool, far: f32) -> [Shadow; 4] {
 /// Pierre's diff colours over Desktop's v2 green and red ramps; a theme without those ramps
 /// tints with its own diff colours instead.
 #[allow(clippy::too_many_arguments)]
-fn diff_ink(t: &Theme, themed: bool, dark: bool, add: Color, del: Color, text: Color, bg: Color, bg_accent: Color) -> DiffInk {
+fn diff_ink(t: &Theme, themed: bool, deck: bool, dark: bool, add: Color, del: Color, text: Color, bg: Color, bg_accent: Color) -> DiffInk {
     let ramp = |name: &str, or: Color| if themed { or } else { t.try_color(name).unwrap_or(or) };
     let hex = |s: &str, or: Color| if themed { or } else { hex_or(s, or) };
     let (green, red) = (ramp("green-600", add), ramp("red-600", del));
     let fill = if dark { 0.1 } else { 0.05 };
-    let word = if dark { 0.4 } else { 0.2 };
+    // Cyberdeck's dark diff inks are pale, so a 40% wash under a changed word buries its text.
+    let word = if dark && !deck { 0.4 } else { 0.2 };
     let mixer = if dark { Color::WHITE } else { Color::BLACK };
     let add_fill = if dark { ramp("green-800", add) } else { green };
     DiffInk {
