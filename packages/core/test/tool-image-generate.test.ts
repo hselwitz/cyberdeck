@@ -150,7 +150,7 @@ const setup = (providerID = "test", plugin = ImageGenerateTool.Plugin) =>
         Effect.timeout("10 seconds"),
         Effect.map((item) => item?.text),
       )
-    return { session, run, notice, directory: location.directory }
+    return { session, run, notice, notices, directory: location.directory }
   })
 
 const configure = (image_generate: ConfigExperimental.Info["image_generate"], machines?: boolean) =>
@@ -281,7 +281,7 @@ describe("generate_image", () => {
       yield* imageModel("test", "painter", (model) => {
         model.capabilities.input = ["text", "image"]
       })
-      const { run, notice, directory, session } = yield* setup()
+      const { run, notice, notices, directory, session } = yield* setup()
       yield* Effect.promise(() => fs.writeFile(path.join(directory, "in.png"), Buffer.from(PNG, "base64")))
 
       const result = yield* run({ prompt: "make it blue", images: ["in.png"], path: "out.png" })
@@ -302,6 +302,13 @@ describe("generate_image", () => {
       expect(yield* notice(result)).toBe(
         `<background-result kind="image" id="${id}" state="completed">\nImage request finished. Saved image: ${file} (test/painter).\nUse the read tool on this path to view the image.\n</background-result>`,
       )
+      expect(notices[0]?.metadata?.created).toEqual([
+        {
+          file,
+          status: "added",
+          sha256: new Bun.CryptoHasher("sha256").update(Buffer.from(PNG, "base64")).digest("hex"),
+        },
+      ])
       expect((yield* Effect.promise(() => fs.readFile(file))).toString("base64")).toBe(PNG)
       expect(fixture.requests).toEqual([
         {
@@ -323,6 +330,7 @@ describe("generate_image", () => {
       const again = yield* run({ prompt: "again", path: "out.png" })
       expect(again.status).toBe("completed")
       yield* notice(again)
+      expect(notices[1]?.metadata?.created).toEqual([])
       expect(fixture.requests).toHaveLength(2)
     }),
   )

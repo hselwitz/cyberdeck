@@ -1,3 +1,6 @@
+mod added;
+pub(crate) use added::preview;
+pub(in super::super) use added::{actions, added};
 mod commit;
 use super::super::{LABEL, META, changes, chip, primary};
 use super::{
@@ -248,6 +251,12 @@ pub(in super::super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &st
                     },
                 )),
         );
+    }
+    if git
+        && matches!(repo.page, Page::Review)
+        && let Some(notice) = &repo.notice
+    {
+        panel = panel.child(added::notice(p, notice));
     }
     let body = match &repo.page {
         Page::Review => {

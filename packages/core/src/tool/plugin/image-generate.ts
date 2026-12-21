@@ -1,5 +1,6 @@
 export * as ImageGenerateTool from "./image-generate.js"
 
+import { createHash } from "node:crypto"
 import path from "path"
 import { ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
@@ -263,7 +264,13 @@ export const plugin = (subscription: boolean) => ({
                   ? (info.error ?? `Image request failed for ${input.file}.`)
                   : `Image request for ${input.file} was cancelled.`,
           }),
-          metadata: { source: name, jobID: input.id, state: info.status, path: input.file },
+          metadata: {
+            source: name,
+            jobID: input.id,
+            state: info.status,
+            path: input.file,
+            created: info.metadata?.created,
+          },
         })
         yield* jobs.completeBackground(input.notificationID)
       },
@@ -360,6 +367,7 @@ export const plugin = (subscription: boolean) => ({
                 : undefined
 
               // Everything that needs the user or can fail fast happened above; generation runs as a background job.
+              const created: { file: string; status: "added"; sha256: string }[] = []
               const run = Effect.gen(function* () {
                 const request = {
                   model: Model.Ref.make({
@@ -425,7 +433,20 @@ export const plugin = (subscription: boolean) => ({
                         return actual.absolute
                       })
                     : file
+                  const added =
+                    target &&
+                    (yield* files.stat(saved).pipe(
+                      Effect.as(false),
+                      Effect.catchTag("Environment.NotFound", () => Effect.succeed(true)),
+                      Effect.orElseSucceed(() => false),
+                    ))
                   yield* files.write(saved, bytes)
+                  if (added)
+                    created.push({
+                      file: saved,
+                      status: "added",
+                      sha256: createHash("sha256").update(bytes).digest("hex"),
+                    })
                   return saved
                 })
                 // The first image failing fails the request; a later one stops saving and keeps what was saved.
@@ -466,7 +487,7 @@ export const plugin = (subscription: boolean) => ({
                 notificationID,
                 type: name,
                 title: input.prompt,
-                metadata: { sessionID: context.sessionID, path: stem, model: ref },
+                metadata: { sessionID: context.sessionID, path: stem, model: ref, created },
                 recovery: { kind: "image", sessionID: context.sessionID, path: stem, model: ref },
                 background: true,
                 run,

@@ -168,7 +168,7 @@ const setup = (providerID = "test") =>
       yield* advance(() => find() !== undefined)
       return find()?.text
     })
-    return { session, run, notice, directory: location.directory }
+    return { session, run, notice, notices, directory: location.directory }
   })
 
 const configure = (video_generate: ConfigExperimental.Info["video_generate"], machines?: boolean) =>
@@ -252,7 +252,7 @@ describe("generate_video", () => {
   it.effect("starts the job, saves every video it returns and lists them all in the notice", () =>
     Effect.gen(function* () {
       yield* videoModel("test", "director")
-      const { run, notice, directory, session } = yield* setup()
+      const { run, notice, notices, directory, session } = yield* setup()
       fixture.videos = 2
       yield* Effect.promise(() => fs.writeFile(path.join(directory, "first.png"), Buffer.from(PNG, "base64")))
 
@@ -282,6 +282,13 @@ describe("generate_video", () => {
       )
       expect(yield* notice(result)).toBe(
         `<background-result kind="video" id="${id}" state="completed">\nVideo request finished. Saved 2 videos: ${file}, ${second}.\n</background-result>`,
+      )
+      expect(notices[0]?.metadata?.created).toEqual(
+        [file, second].map((file, index) => ({
+          file,
+          status: "added",
+          sha256: new Bun.CryptoHasher("sha256").update(Uint8Array.of(...MP4, index)).digest("hex"),
+        })),
       )
       expect(new Uint8Array(yield* Effect.promise(() => fs.readFile(file)))).toEqual(Uint8Array.of(...MP4, 0))
       expect(new Uint8Array(yield* Effect.promise(() => fs.readFile(second)))).toEqual(Uint8Array.of(...MP4, 1))

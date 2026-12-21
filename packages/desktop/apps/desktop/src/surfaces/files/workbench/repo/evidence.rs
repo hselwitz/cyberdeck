@@ -223,6 +223,7 @@ enum History<'a> {
     Blocks(Vec<Edit>),
     Added {
         text: &'a str,
+        added: &'a super::additions::Added,
         saves: Vec<Edit>,
         lines: Option<Vec<Hash>>,
     },
@@ -255,6 +256,16 @@ fn undo(
 }
 
 impl History<'_> {
+    fn creation(&mut self, sha256: &str) {
+        if let Self::Added { added, lines, .. } = self {
+            *self = Self::Done(if lines.is_none() && added.sha256 == sha256 {
+                Origin::Session
+            } else {
+                Origin::Review
+            });
+        }
+    }
+
     fn patch(&mut self, status: Option<&str>, parts: &[Block], time: i64) {
         match self {
             Self::Blocks(edits) => {
@@ -267,7 +278,10 @@ impl History<'_> {
                         .map(|part| Edit::from_part(part, time)),
                 );
             }
-            Self::Added { text, saves, lines } => {
+            Self::Added { added, .. } if added.opaque => *self = Self::Done(Origin::Review),
+            Self::Added {
+                text, saves, lines, ..
+            } => {
                 while let Some(save) = saves.pop_if(|edit| edit.time >= time) {
                     let current = lines.get_or_insert_with(|| fingerprints(text).collect());
                     let inserted = saved_lines(&save.after, save.inserted.as_deref());
@@ -314,6 +328,7 @@ impl History<'_> {
     fn origins(self, file: &Change) -> Vec<Origin> {
         let mut edits = match self {
             Self::Done(origin) => return vec![origin; file.parts.len()],
+            Self::Added { added, .. } if added.opaque => return vec![Origin::Review],
             Self::Added { lines: Some(_), .. } => return vec![Origin::Review],
             Self::Added { saves, .. } => saves,
             Self::Blocks(mut edits) => {
@@ -354,8 +369,9 @@ pub(super) async fn collect(
     if !session.starts_with('/') && !changes.is_empty() {
         for file in &changes {
             let mut saves = saved(&key(session, dir, &file.path));
-            let history = match file.parts.as_slice() {
-                [part] if file.before == "000000" && !file.unsupported => History::Added {
+            let history = match (file.parts.as_slice(), &file.added) {
+                ([part], Some(added)) => History::Added {
+                    added,
                     text: &part.new,
                     saves,
                     lines: None,
@@ -368,10 +384,28 @@ pub(super) async fn collect(
             };
             all.insert(file.path.as_str(), history);
         }
+        let media = changes.iter().any(|file| file.added.is_some());
         let mut query = "order=desc".to_owned();
         'pages: loop {
             let url = format!("/api/session/{session}/message?limit=50&{query}");
-            let Ok((page, _)) = server.read_message_page(&url, true, false).await else {
+            let result = if media {
+                server
+                    .read_message_page_within(
+                        &url,
+                        true,
+                        false,
+                        std::time::Duration::from_secs(30),
+                        media_page,
+                    )
+                    .await
+                    .map(|(page, _)| page)
+            } else {
+                server
+                    .read_message_page(&url, true, false)
+                    .await
+                    .map(|(page, _)| (page, HashMap::new()))
+            };
+            let Ok((page, mut created)) = result else {
                 // Partial history cannot establish attribution. Offer the full patch for manual review.
                 all.clear();
                 available = false;
@@ -384,6 +418,17 @@ pub(super) async fn collect(
                     && matches!(notice.kind, NoticeKind::Moved { .. })
                 {
                     break 'pages;
+                }
+                if let Message::Notice(notice) = &msg
+                    && let Some(files) = created.remove(&notice.id)
+                {
+                    for item in files {
+                        let path = Path::new(&item.file);
+                        let path = path.strip_prefix(dir).unwrap_or(path);
+                        if let Some(history) = path.to_str().and_then(|path| all.get_mut(path)) {
+                            history.creation(&item.sha256);
+                        }
+                    }
                 }
                 let Message::Assistant(step) = msg else {
                     continue;
@@ -427,7 +472,11 @@ pub(super) async fn collect(
                         {
                             continue;
                         }
-                        if let Some(patch) = item["patch"].as_str() {
+                        if item["status"] == "added"
+                            && let Some(digest) = item["sha256"].as_str()
+                        {
+                            history.creation(digest);
+                        } else if let Some(patch) = item["patch"].as_str() {
                             let Ok(parts) = blocks(patch) else {
                                 all.clear();
                                 available = false;
@@ -475,6 +524,7 @@ pub(super) async fn collect(
                 .chain_update(&file.before)
                 .chain_update(&file.after)
                 .chain_update(&file.path)
+                .chain_update(file.added.as_ref().map_or("", |f| f.sha256.as_str()))
                 .chain_update([0]);
             let ids = file
                 .parts
@@ -503,4 +553,53 @@ pub(super) async fn collect(
     } else {
         Matches::Unavailable(files)
     })
+}
+
+// The timeline reduces media job notices to their titles. Extract just the
+// output fingerprints from the same response before that projection.
+#[derive(Deserialize)]
+struct Created {
+    file: String,
+    sha256: String,
+}
+type Creations = HashMap<String, Vec<Created>>;
+
+fn media_page(
+    bytes: &[u8],
+) -> std::result::Result<(opencode_kit::model::WireMessagePage, Creations), serde_json::Error> {
+    #[derive(Deserialize)]
+    struct Page {
+        data: Vec<Item>,
+    }
+    #[derive(Deserialize)]
+    struct Item {
+        id: String,
+        r#type: String,
+        metadata: Option<serde_json::Value>,
+    }
+    let messages = opencode_kit::model::parse_wire_page(bytes)?;
+    let mut created = HashMap::new();
+    if messages
+        .messages
+        .iter()
+        .any(|m| matches!(m,Message::Notice(n) if matches!(n.kind,NoticeKind::Job{..})))
+    {
+        if let Ok(page) = serde_json::from_slice::<Page>(bytes) {
+            for item in page.data {
+                if item.r#type == "synthetic"
+                    && let Some(mut meta) = item.metadata
+                    && matches!(
+                        meta["source"].as_str(),
+                        Some("generate_image" | "generate_video")
+                    )
+                    && meta["state"] == "completed"
+                    && let Some(files) = meta.get_mut("created")
+                    && let Ok(files) = serde_json::from_value(files.take())
+                {
+                    created.insert(item.id, files);
+                }
+            }
+        }
+    }
+    Ok((messages, created))
 }

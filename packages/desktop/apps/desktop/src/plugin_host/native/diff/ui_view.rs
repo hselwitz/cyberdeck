@@ -106,6 +106,13 @@ pub(crate) fn view_impl(app: &App, pal: &crate::palette::Pal, args: crate::files
                 }));
             }
         }
+        if is_bundled_review && app.workspace_id() == Some(&sid)
+            && let Some(sr) = sr.filter(|sr| sr.mode == crate::review::ChangeMode::Git)
+            && let Some(path) = sr.diffs.only().and_then(|idx| sr.diffs.files().get(idx)).map(|file| file.path()).or(sr.active_path.as_deref())
+            && let Some(preview) = crate::files::workbench::preview(app, &pal, path)
+        {
+            return preview;
+        }
         let (get, get_mut, counts_sid) = (sid.clone(), sid.clone(), sid.clone());
         let viewer = DiffViewer::new(
             format!("review-diff-{sid}"),

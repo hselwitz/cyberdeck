@@ -245,6 +245,16 @@ fn session_file(pick: &Pick, full: &SessionReview) -> Option<FileDiff> {
         return None;
     }
     let file = &pick.file;
+    if let Some(added) = &file.added
+        && (added.opaque || added.size == 0)
+    {
+        let mut diff = FileDiff::from_texts_with_context(&file.path, "", "", 0);
+        diff.status = FileStatus::Added;
+        diff.old_path = None;
+        diff.new_path = Some(file.path.clone());
+        diff.binary = added.opaque;
+        return Some(diff);
+    }
     if let Some(i) = full.diffs.file_index(&file.path)
         && let Some(diff) = full.diffs.files().get(i)
         && pick.origins.iter().all(|o| *o == Origin::Session)

@@ -600,6 +600,23 @@ describe("Bun", () => {
     expect(reads).toEqual(["notes.txt", "notes.txt"])
   })
 
+  test("records the contents of a new binary file by hash without a text patch", async () => {
+    await using tmp = await tmpdir()
+    const result = await Effect.runPromise(
+      createCodeMode(new Map(), allowAll, codeModeServices(tmp.path)).execute(
+        { code: 'await Bun.write("bytes.bin", new Uint8Array([0, 1, 2]))' },
+        context,
+      ),
+    )
+    expect(result.metadata?.files).toEqual([
+      {
+        file: "bytes.bin",
+        status: "added",
+        sha256: new Bun.CryptoHasher("sha256").update(Uint8Array.of(0, 1, 2)).digest("hex"),
+      },
+    ])
+  })
+
   test("a namespaced tool named like a file tool records no changes", async () => {
     const tool = (name: string, namespace?: string): Info => ({
       name,

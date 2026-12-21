@@ -164,6 +164,8 @@ export const Plugin = {
                 const listSessionJobs = jobs.backgroundJobs.pipe(
                   Effect.map((all) => all.filter((item) => item.sessionID === sessionID)),
                 )
+                // A claimed media job skips its synthetic notice. Preserve its file evidence on wait.
+                const files: unknown[] = []
                 const respond = (
                   wokeBy: WakeReason,
                   finished: ReadonlyArray<FinishedEntry> = [],
@@ -173,6 +175,7 @@ export const Plugin = {
                     const now = yield* Clock.currentTimeMillis
                     const running = (yield* listSessionJobs).filter((item) => item.status === "running")
                     return {
+                      ...(files.length ? { metadata: { files } } : {}),
                       output: yield* render({
                         toolOutput,
                         wokeBy,
@@ -213,6 +216,7 @@ export const Plugin = {
                     Effect.catchTag("Session.NotFoundError", () => Effect.succeed(false)),
                   )
                   if (cancelled) {
+                    if (meta?.state === "completed" && Array.isArray(meta.created)) files.push(...meta.created)
                     finished.push({
                       id: jobID,
                       status: typeof meta?.state === "string" ? meta.state : "completed",
@@ -248,6 +252,8 @@ export const Plugin = {
                 })
 
                 for (const info of yield* jobs.collect(claimable, waitUntil)) {
+                  if (info.status === "completed" && Array.isArray(info.metadata?.created))
+                    files.push(...info.metadata.created)
                   finished.push({
                     id: info.id,
                     status: info.status,

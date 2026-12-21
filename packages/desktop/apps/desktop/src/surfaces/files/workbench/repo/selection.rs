@@ -1,5 +1,6 @@
 //! Build two trees against the same HEAD. The commit gets only checked blocks.
 //! The real index gets those blocks plus any independently staged edits.
+use super::additions;
 use super::driver::{Status, command, fail, run};
 use std::{
     fmt::Write,
@@ -103,6 +104,7 @@ pub(super) struct Change {
     pub after: String,
     pub parts: Vec<Block>,
     pub unsupported: bool,
+    pub added: Option<additions::Added>,
 }
 
 impl Change {
@@ -117,9 +119,15 @@ impl Change {
     }
 }
 
-struct Scratch(PathBuf);
+pub(super) struct Scratch(pub(super) PathBuf);
 impl Scratch {
-    fn new(index: &Path) -> Self {
+    pub(super) fn lock(index: &Path) -> Result<Self> {
+        let path = index.with_extension("lock");
+        fs::File::create_new(&path)
+            .map_err(|_| fail("Git index is busy. Try again when the other operation finishes."))?;
+        Ok(Self(path))
+    }
+    pub(super) fn new(index: &Path) -> Self {
         Self(index.with_file_name(format!(
             "cyberdeck-{}",
             opencode_kit::client::browser_rpc::uuid_v4()
@@ -132,7 +140,7 @@ impl Drop for Scratch {
     }
 }
 
-fn index_path(dir: &str) -> Result<PathBuf> {
+pub(super) fn index_path(dir: &str) -> Result<PathBuf> {
     Ok(PathBuf::from(
         run(
             dir,
@@ -141,7 +149,7 @@ fn index_path(dir: &str) -> Result<PathBuf> {
         .trim_end_matches('\n'),
     ))
 }
-fn base(dir: &str, status: &Status) -> Result<String> {
+pub(super) fn base(dir: &str, status: &Status) -> Result<String> {
     if status.head.is_empty() {
         return Ok(run(dir, &["mktree"])?.trim().into());
     }
@@ -152,6 +160,7 @@ fn read(dir: &str, index: Option<&Path>, base: &str, staged: bool) -> Result<Vec
         "diff",
         "--relative",
         "--raw",
+        "--diff-filter=a",
         "-z",
         "--patch",
         "--no-color",
@@ -212,6 +221,7 @@ fn read(dir: &str, index: Option<&Path>, base: &str, staged: bool) -> Result<Vec
             after: after.into(),
             parts,
             unsupported,
+            added: None,
         });
     }
     if headers.next().is_some() {
@@ -234,7 +244,10 @@ pub(super) fn scan(dir: &str, s: &Status) -> Result<Vec<Change>> {
         &["add", "--intent-to-add", "--", "."],
         None,
     )?;
-    read(dir, Some(&index.0), &base, false)
+    let mut files = read(dir, Some(&index.0), &base, false)?;
+    additions::scan(dir, &index.0, &base, &mut files)?;
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
 }
 
 pub(super) fn suggest(selected: &[Change]) -> String {
@@ -272,6 +285,16 @@ pub(super) fn prompt(selected: &[Change]) -> String {
         let _ = writeln!(message, "{} {}", file.label(), file.path);
     }
     for file in selected {
+        if let Some(added) = &file.added
+            && added.opaque
+        {
+            let _ = writeln!(
+                message,
+                "New file {} ({} bytes, content omitted)",
+                file.path, added.size
+            );
+            continue;
+        }
         let _ = writeln!(message, "--- {}", file.path);
         for block in &file.parts {
             message.push_str(&block.patch());
@@ -364,10 +387,7 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
     let base = base(dir, s)?;
     let prefix = run(dir, &["rev-parse", "--show-prefix"])?;
     let prefix = prefix.trim_end_matches('\n');
-    let lock = index.with_extension("lock");
-    fs::File::create_new(&lock)
-        .map_err(|_| fail("Git index is busy. Try again when the other operation finishes."))?;
-    let lock = Scratch(lock);
+    let lock = Scratch::lock(&index)?;
     let proposed = Scratch::new(&index);
     let restored = Scratch::new(&index);
     command(dir, Some(&proposed.0), &["read-tree", &base], None)?;
@@ -381,6 +401,7 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
         let path = &file.path;
         let fresh = current.iter().find(|f| &f.path == path).filter(|f| {
             !f.unsupported
+                && f.added == file.added
                 && f.before == file.before
                 && f.after == file.after
                 && !file.parts.is_empty()
@@ -391,9 +412,11 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
                 "{path} changed. Review the updated selection."
             )));
         }
-        let source = if file.before == "000000" {
-            String::new()
-        } else {
+        if let Some(added) = &file.added {
+            added.stage(dir, &proposed.0, &restored.0)?;
+            continue;
+        }
+        let source = {
             run(
                 dir,
                 &["cat-file", "blob", &format!("{base}:{prefix}{path}")],

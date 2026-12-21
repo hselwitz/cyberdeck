@@ -482,20 +482,22 @@ impl Server {
         single_message: bool,
     ) -> Result<(crate::model::WireMessagePage, crate::client::ReadTiming), WireError> {
         let timeout = if single_message { Duration::from_secs(60) } else { Duration::from_secs(30) };
-        self.read_message_page_within(path, explicit_open, single_message, timeout).await
+        self.read_message_page_within(path, explicit_open, single_message, timeout, crate::model::parse_wire_page).await
     }
 
     pub async fn read_early_message_page(&self, path: &str) -> Result<crate::model::WireMessagePage, WireError> {
-        self.read_message_page_within(path, true, false, Duration::from_secs(15)).await.map(|(page, _)| page)
+        self.read_message_page_within(path, true, false, Duration::from_secs(15), crate::model::parse_wire_page).await.map(|(page, _)| page)
     }
 
-    async fn read_message_page_within(
+    /// Decode a session page with the same media capabilities and size limits as the timeline.
+    pub async fn read_message_page_within<T: Default>(
         &self,
         path: &str,
         explicit_open: bool,
         single_message: bool,
         timeout: Duration,
-    ) -> Result<(crate::model::WireMessagePage, crate::client::ReadTiming), WireError> {
+        decode: impl FnOnce(&[u8]) -> Result<T, serde_json::Error>,
+    ) -> Result<(T, crate::client::ReadTiming), WireError> {
         let caps;
         let headers: &[(&str, &str)] = if self.media_refs || explicit_open {
             caps = [("X-OpenCode-Capabilities", crate::client::MEDIA_CAPABILITY)];
@@ -506,7 +508,7 @@ impl Server {
         let limit = if single_message { SINGLE_MESSAGE_INLINE_LIMIT } else { MESSAGE_INLINE_LIMIT };
         let answer = self.exchange_with_limit("GET", path, None, Some(timeout), headers, limit).await?;
         let first_byte = answer.first_byte;
-        let (page, bytes, parsing) = answer.decode_json("GET", path, crate::model::parse_wire_page)?;
+        let (page, bytes, parsing) = answer.decode_json("GET", path, decode)?;
         Ok((page, crate::client::ReadTiming { first_byte, bytes, parsing }))
     }
 

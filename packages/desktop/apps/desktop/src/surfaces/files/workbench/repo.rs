@@ -1,5 +1,6 @@
 //! Git belongs to the local workbench. Draft and conversation panels share a
 //! checkout, but never share their commit selection or generated message.
+mod additions;
 mod driver;
 mod evidence;
 mod filter;
@@ -31,6 +32,8 @@ pub(super) struct Repository {
     message: TextEdit,
     source: Subject,
     error: Option<String>,
+    notice: Option<additions::Notice>,
+    image: Option<(String, Option<rune::Image>)>,
 }
 
 struct SavedReview {
@@ -115,6 +118,7 @@ enum Action {
     Match,
     Generate(bool),
     Commit,
+    File(additions::Operation),
 }
 
 enum Response {
@@ -125,6 +129,7 @@ enum Response {
     Message(String, bool),
     Suggestion(String),
     Done(String),
+    File(String, Option<additions::Notice>),
 }
 
 impl Repository {
@@ -176,6 +181,10 @@ impl Repository {
         self.phase = Phase::Checked(Instant::now(), revision);
         match result {
             Ok(Response::Status) => {}
+            Ok(Response::File(_, notice)) => {
+                self.notice = notice;
+                self.phase = Phase::Ready;
+            }
             Ok(Response::Matched(matches)) => {
                 if matches!(self.selection, Selection::Pending) {
                     self.error = None;
@@ -366,7 +375,11 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
     }
     let changes_checkout = matches!(
         action,
-        Action::Switch(_) | Action::Pull | Action::Commit | Action::Generate(true)
+        Action::Switch(_)
+            | Action::Pull
+            | Action::Commit
+            | Action::Generate(true)
+            | Action::File(_)
     );
     if changes_checkout
         && (s
@@ -398,6 +411,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
         Action::Match => "",
         Action::Generate(_) => "Writing message…",
         Action::Commit => "Committing…",
+        Action::File(_) => "Updating file…",
     };
     let dir = repo.dir.clone();
     let session = repo.session.clone();
@@ -409,6 +423,10 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
     };
     let message = repo.message.text.trim().to_owned();
     let matching = matches!(action, Action::Match);
+    let staging = matches!(
+        action,
+        Action::File(additions::Operation::Stage(_) | additions::Operation::Unstage(_))
+    );
     let revision = revision(s);
     let model = matches!(action, Action::Generate(_)).then(|| s.selection().model);
     let work = s.kernel.slots.get_mut(&WORK);
@@ -457,8 +475,13 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 return;
             }
             let changed = matches!(result, Ok(Response::Done(_)));
+            let file_changed = matches!(result, Ok(Response::File(..)));
+            if let Ok(Response::File(_, Some(additions::Notice::Restore(saved)))) = &result {
+                let work = s.kernel.slots.get_mut(&WORK);
+                work.documents.retain(|f, _| f.dir != dir || f.path != saved.file.path);
+            }
 
-            if let Ok(Response::Done(message)) = &result {
+            if let Ok(Response::Done(message) | Response::File(message,_)) = &result {
                 crate::status_toast::succeed(s, message.clone(), "");
             }
             if let Err(error) = &result && state(s).status.is_none() && synced.is_none() {
@@ -474,7 +497,15 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 repo.selection = Selection::Pending;
                 repo.selection_changed();
             }
+            let restore = if staging && matches!(repo.notice, Some(additions::Notice::Restore(_))) {
+                repo.notice.take()
+            } else {
+                None
+            };
             let commit = repo.finish(result, revision);
+            if restore.is_some() {
+                repo.notice = restore;
+            }
             if commit {
                 start(s, Action::Commit, tx);
             } else if matching {
@@ -482,6 +513,10 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                     refresh(s);
                 }
                 filter::sync(s);
+            } else if file_changed {
+                s.refresh_workspace_tree(&session, true);
+                refresh(s);
+                start(s, Action::Match, tx);
             } else if rescan {
                 refresh(s);
                 if state(s).status.is_some() {
@@ -540,6 +575,10 @@ fn perform(
         Action::Pull => Response::Done(status.pull(dir)?),
         Action::Preview => Response::Page(Page::Outgoing(Arc::new(Push::preview(dir, status)?), 0)),
         Action::Send(preview) => Response::Done(preview.send(dir, status)?),
+        Action::File(op) => {
+            let (label, notice) = op.perform(dir, status)?;
+            Response::File(label, notice)
+        }
         Action::Commit => Response::Done(selection::commit(dir, status, selected, message)?),
         Action::Match => {
             let changes = if status.changed == 0 {
@@ -607,7 +646,8 @@ fn wait<T>(_: impl Future<Output = Result<T>>) -> Result<T> {
 }
 
 pub(super) use evidence::record;
-pub(super) use view::{block_checkbox, file_checkbox, panel};
+pub(crate) use view::preview;
+pub(super) use view::{actions, added, block_checkbox, file_checkbox, panel};
 
 pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<El> {
     if s.kernel.slots.try_untracked(&WORK)?.repo.session != sid
@@ -622,5 +662,13 @@ pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<E
     {
         return None;
     }
-    file_checkbox(s, p, path, "deck-tree-check")
+    let check = file_checkbox(s, p, path, "deck-tree-check")?;
+    Some(if let Some(file) = added(s, path) {
+        rune::row()
+            .center_y()
+            .child(actions(p, file, true))
+            .child(check)
+    } else {
+        check
+    })
 }

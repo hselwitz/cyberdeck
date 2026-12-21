@@ -18,6 +18,7 @@ export type File = {
   readonly status: Status
   readonly additions?: number
   readonly deletions?: number
+  readonly sha256?: string
   readonly patch?: string
 }
 
@@ -28,6 +29,7 @@ const FileSchema = Schema.Struct({
   status: Schema.Literals(["added", "deleted", "modified"]),
   additions: Schema.optionalKey(Schema.Number),
   deletions: Schema.optionalKey(Schema.Number),
+  sha256: Schema.optionalKey(Schema.String),
   patch: Schema.optionalKey(Schema.String),
 })
 
@@ -73,7 +75,12 @@ export const record = (change: File) =>
  * A change written in full: the diff the write path already built for its permission request, or what is known. An
  * overwrite that changed nothing is no change.
  */
-export const written = (target: FileAccess.Target, status: Status, preview: ReturnType<typeof fileDiff> | undefined) =>
+export const written = (
+  target: FileAccess.Target,
+  status: Status,
+  preview: ReturnType<typeof fileDiff> | undefined,
+  sha256?: string,
+) =>
   status === "modified" && preview && preview.additions === 0 && preview.deletions === 0
     ? Effect.void
     : record(
@@ -85,7 +92,7 @@ export const written = (target: FileAccess.Target, status: Status, preview: Retu
               deletions: preview.deletions,
               patch: preview.patch,
             }
-          : { file: target.resource, status },
+          : { file: target.resource, status, sha256 },
       )
 
 /** Text added to the end of a file: its lines are what it adds, counted without reading the file. */

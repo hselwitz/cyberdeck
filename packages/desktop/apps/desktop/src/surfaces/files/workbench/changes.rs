@@ -111,7 +111,7 @@ pub(crate) fn decorate(
     let mut starts = HashMap::new();
     let mut paths = HashMap::new();
     for (i, diff) in sr.diffs.files().iter().enumerate() {
-        if sr.diffs.only().is_some_and(|f| f != i) || diff.binary {
+        if sr.diffs.only().is_some_and(|f| f != i) {
             continue;
         }
         let file = File {
@@ -133,7 +133,11 @@ pub(crate) fn decorate(
             .cloned();
         paths.insert(
             i,
-            (file.clone(), diff.status != FileStatus::Deleted, revert),
+            (
+                file.clone(),
+                !diff.binary && diff.status != FileStatus::Deleted,
+                revert,
+            ),
         );
         for (index, b) in blocks.iter().enumerate() {
             let can_undo = undo && fresh.is_some_and(|list| b.present_in(list));
@@ -176,7 +180,11 @@ pub(crate) fn decorate(
                     .hover(p.hover)
                     .press(p.pressed)
             };
-            if *editable {
+            let addition = super::repo::added(s, &file.path);
+            if let Some(file) = addition {
+                bar = bar.child(super::repo::actions(&p, file, false));
+            }
+            if *editable && addition.is_none_or(|f| !f.opaque) {
                 let edit = file.clone();
                 bar = bar.child(
                     button("deck-edit-file", "Edit file")

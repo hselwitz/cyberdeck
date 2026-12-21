@@ -1,5 +1,6 @@
 export * as VideoGenerateTool from "./video-generate.js"
 
+import { createHash } from "node:crypto"
 import path from "path"
 import { Media, ToolFailure, VideoAspectRatio } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
@@ -120,6 +121,7 @@ export const track = Effect.fnUntraced(function* (input: {
 }) {
   const auth = input.authorization
   const cwd = auth ? yield* Environment.CurrentWorkingDirectory : undefined
+  const created: { file: string; status: "added"; sha256: string }[] = []
   const run = Effect.gen(function* () {
     const job = yield* input.videos.wait(input.videoID)
     if (job.status === "error") return yield* Effect.fail(new Error(job.error))
@@ -161,8 +163,22 @@ export const track = Effect.fnUntraced(function* (input: {
             })
           : file
         const content = yield* input.blobs.content(blob.id)
+        const added =
+          auth &&
+          (yield* input.files.stat(saved).pipe(
+            Effect.as(false),
+            Effect.catchTag("Environment.NotFound", () => Effect.succeed(true)),
+            Effect.orElseSucceed(() => false),
+          ))
+        const digest = added ? createHash("sha256") : undefined
         yield* input.files.write(saved, new Uint8Array())
-        yield* content.pipe(Stream.runForEach((chunk) => input.files.append(saved, chunk)))
+        yield* content.pipe(
+          Stream.runForEach((chunk) => {
+            digest?.update(chunk)
+            return input.files.append(saved, chunk)
+          }),
+        )
+        if (digest) created.push({ file: saved, status: "added", sha256: digest.digest("hex") })
         return saved
       }),
     )
@@ -178,7 +194,7 @@ export const track = Effect.fnUntraced(function* (input: {
     notificationID: input.notificationID,
     type: name,
     title: input.title ?? input.path,
-    metadata: { sessionID: input.sessionID, path: input.path },
+    metadata: { sessionID: input.sessionID, path: input.path, created },
     recovery: {
       kind: "video",
       sessionID: input.sessionID,
@@ -223,7 +239,13 @@ export const track = Effect.fnUntraced(function* (input: {
               ? (info.error ?? `Video request failed for ${input.path}.`)
               : `Video request for ${input.path} was cancelled.`,
       }),
-      metadata: { source: name, jobID: input.videoID, state: info.status, path: input.path },
+      metadata: {
+        source: name,
+        jobID: input.videoID,
+        state: info.status,
+        path: input.path,
+        created: info.metadata?.created,
+      },
     })
     yield* input.jobs.completeBackground(input.notificationID)
   }).pipe(Effect.forkIn(input.scope, { startImmediately: true }))

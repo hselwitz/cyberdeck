@@ -2,6 +2,7 @@ export * as CodeModeBun from "./bun.js"
 
 import { Extension, Host } from "@opencode/codemode"
 import { Glob } from "@opencode/util/glob"
+import { createHash } from "node:crypto"
 import { isUtf8 } from "buffer"
 import { Context, Effect, Option } from "effect"
 import { constants } from "os"
@@ -235,7 +236,7 @@ const put = (
           (yield* typeOf(target.environment.files, target.environment.path.dirname(target.absolute))) === undefined
         )
           return yield* new Environment.NotFound({ path: target.absolute })
-        const after = options.diff ? text(bytes) : undefined
+        const after = options.diff && !bytes.includes(0) ? text(bytes) : undefined
         const before =
           after === undefined || options.append || type === undefined
             ? ""
@@ -248,9 +249,13 @@ const put = (
           ? host.fileMutation.append({ target, content: bytes })
           : host.fileMutation.write({ target, content: bytes })
         // The run's record reuses the request's diff. An append's diff starts at an empty file, so only its counts hold.
-        yield* options.append
-          ? CodeModeDiffs.appended(target, status, after)
-          : CodeModeDiffs.written(target, status, preview)
+        if (!preview && status === "added") {
+          yield* CodeModeDiffs.written(target, status, undefined, createHash("sha256").update(bytes).digest("hex"))
+        } else if (options.append) {
+          yield* CodeModeDiffs.appended(target, status, after)
+        } else {
+          yield* CodeModeDiffs.written(target, status, preview)
+        }
         return bytes.byteLength
       }).pipe(host.fileMutation.withLock([target]))
     }),
