@@ -112,7 +112,7 @@ fn open_menu(s: &mut App, id: &str, tx: &mut rune::Tx) {
     use crate::popup::{Align, Item, Menu};
     use opencode_i18n::t;
     let menu = Menu::new(t!("rune.permission.options"))
-        .item(Item::new("once", t!("ui.permission.allowOnce")))
+        .item(Item::new("always", t!("ui.permission.allowAlways")))
         .above()
         .align(Align::End)
         .gap(6.0)
