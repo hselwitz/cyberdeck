@@ -7,9 +7,14 @@ use opencode_ui::style::TELEMETRY;
 /// The bar's height, seam included.
 pub(super) const H: f32 = 24.0;
 
-/// The bar, on a wide window; a narrow one has no room for it.
+/// Whether the bar shows: on a wide window, which has room for it.
+pub(super) fn shown(s: &App) -> bool {
+    !s.narrow() && !cfg!(target_arch = "wasm32")
+}
+
+/// The bar, where it [`shown`].
 pub(super) fn bar(s: &App, p: &Pal) -> Option<El> {
-    if s.narrow() || cfg!(target_arch = "wasm32") {
+    if !shown(s) {
         return None;
     }
     Some(
@@ -67,7 +72,8 @@ fn agents(s: &App, p: &Pal) -> El {
         .on_press(crate::shell::activity::toggle)
 }
 
-/// The open session's tokens in context and its spend, once it has any.
+/// The open session's tokens in context and its spend, once it has any. The composer has no
+/// meter of its own while the bar shows, so pressing these opens the session's context panel.
 fn meters(s: &App, p: &Pal) -> Vec<El> {
     let Some(readout) = s.active_session_id().and_then(|id| super::header::plugins::readout(s, id)) else {
         return Vec::new();
@@ -79,5 +85,15 @@ fn meters(s: &App, p: &Pal) -> Vec<El> {
         text(format!("CTX {size}{share}")).font(TELEMETRY).color(p.muted)
     });
     let spend = (cost > 0.0).then(|| text(if cost < 0.01 { format!("${cost:.4}") } else { format!("${cost:.2}") }).font(TELEMETRY).color(p.muted));
-    ctx.into_iter().chain(spend).collect()
+    let readings: Vec<El> = ctx.into_iter().chain(spend).collect();
+    if readings.is_empty() {
+        return readings;
+    }
+    vec![
+        row().key("status-context").role("button").label_static("Toggle session context").help("Session context")
+            .focus_inset(p).no_window_drag().preserve_focus_on_press(true)
+            .h(20.0).px(4.0).gap(14.0).center_y().radius(2.0).hover(p.hover).press(p.pressed)
+            .children(readings)
+            .on_press(super::header::plugins::toggle_context_panel),
+    ]
 }
