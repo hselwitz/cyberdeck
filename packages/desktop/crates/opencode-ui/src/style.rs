@@ -528,6 +528,8 @@ pub fn markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
         // `diagram::frame`), and it still opens full size to be read whole.
         .diagram_min_scale(DIAGRAM_MIN_SCALE)
         .syntax_theme(p.syntax.syntax(rune_kit::syntax::SyntaxTheme::from_kit(k), p.diff_add, p.diff_del));
+    // Cyberdeck's panels are flush and square, so its code and tables are too.
+    let md = if cyberdeck(p) { md.code_block_radius(0.0).table_radius(0.0) } else { md };
     if readable {
         md.strong_weight(600.0)
             .prose_width(width.min(560.0))

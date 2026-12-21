@@ -32,8 +32,8 @@ use crate::style::{HOVER_FADE, UI, UI_MED, readable};
 const COUNTS: rune::TextStyle = rune::TextStyle::new(14.0, 400.0).mono().lh(21.0);
 /// A row's path: 13 px regular at 150% (`accordion-trigger`).
 const PATH: rune::TextStyle = UI.lh(19.5);
-/// `--radius-lg`: the card's outer corners.
-const RADIUS: f32 = 8.0;
+/// `--radius-lg`: the card's outer corners; square in Cyberdeck, whose panels are flush.
+fn radius(p: &Pal) -> f32 { if opencode_ui::style::cyberdeck(p) { 0.0 } else { 8.0 } }
 
 /// Whether `c` joins a run of file tools: an edit, write or patch that didn't fail.
 pub fn is_file_tool(c: &Call) -> bool {
@@ -471,8 +471,8 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
         .flatten();
     // The card's bottom corners round whichever section ends it: the errors, the change or the row.
     let end = errors.is_none();
-    let top = if shape.first { RADIUS } else { 0.0 };
-    let bottom = if shape.last && end && !open { RADIUS } else { 0.0 };
+    let top = if shape.first { radius(p) } else { 0.0 };
+    let bottom = if shape.last && end && !open { radius(p) } else { 0.0 };
     let (name, words) = path_name_and_label(p, shown);
     let kind = item.kind();
     let (chained, counts) = if open {
@@ -580,7 +580,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
     }
     out = out.child(header);
     if open {
-        let corner = if shape.last && end { RADIUS } else { 0.0 };
+        let corner = if shape.last && end { radius(p) } else { 0.0 };
         let inner = (corner - 1.0).max(0.0);
         let diffs = item.patch_diffs(chained);
         let has_patches = !diffs.is_empty();
@@ -609,7 +609,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
         out = out.child(stacked_section(p, "content", p.layer1, corner, body).transition(rune::Transition::none()));
     }
     if let Some(errors) = errors {
-        let err_r = if shape.last { RADIUS } else { 0.0 };
+        let err_r = if shape.last { radius(p) } else { 0.0 };
         let err_inner = (err_r - 1.0).max(0.0);
         let errors = if err_inner > 0.0 { errors.corners([0.0, 0.0, err_inner, err_inner]) } else { errors };
         out = out.child(stacked_section(p, "errors", p.bg_base, err_r, errors));
@@ -694,7 +694,7 @@ pub(super) fn counts_row_summary<S: TimelineHost>(
     // official `ScriptChangeCounts` (`tool-renderer.tsx:1312-1320`), which reused the 14 px mono
     // `diff-changes-*` classes for the words and mismatched adjacent diff rows in the same card.
     let change = change_badge(p, Kind::from_status(file.status), (file.additions, file.deletions));
-    let (top, bottom) = (if shape.first { RADIUS } else { 0.0 }, if shape.last { RADIUS } else { 0.0 });
+    let (top, bottom) = (if shape.first { radius(p) } else { 0.0 }, if shape.last { radius(p) } else { 0.0 });
     let out = row()
         .key(key).w_full().h(32.0).px(12.0).gap(8.0).center_y()
         .corners([top, top, bottom, bottom]).fill(p.bg_base).border(1.0, p.border).border_layout()
