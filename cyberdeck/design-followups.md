@@ -13,6 +13,8 @@ The Changes artboard is mostly built. What shipped: every change shown by defaul
 5. **Review from the activity line.** The collapsed "Edited LibraryView.tsx" line in a turn isn't pressable. Review lives on the Changed files card ([turn_diff.rs](../packages/desktop/crates/session-view/src/turn_diff.rs)), which needs Settings › Timeline › Changed files. That setting now defaults to on, but saved settings keep their old value.
 6. **Shorter error keys.** The Git panel's messages moved into en.json under generated names such as `ui.git.error.modelUnavailableReviewThe`. Rename them to short, intent-based keys when next touching those files.
 
+7. **What the sandbox shows** (see Testing notes). In the file tree, modified files (README.md, theme.css) show no M letter and no line counts, while added and deleted files show A and D. A file with one block staged in Git and one not looks like any other modified file. The changed binary (assets/logo.png) has no commit checkbox, and nothing says why.
+
 The grouped list appears only when the panel shows every change, the session touched at least one file, and the window isn't narrow. The narrow Changes view is unchanged.
 
 ## Elsewhere
@@ -22,4 +24,13 @@ The grouped list appears only when the panel shows every change, the session tou
 
 ## Testing notes
 
-The desktop app has no automated tests for these surfaces. Verify by building, installing and driving the real app. The offscreen renderer (`Cyberdeck --live --at 8 --color-theme cyberdeck --scheme dark --script s.json --snap out.png`) renders either scheme without changing the user's theme. A script can tap elements by key, for example a `nav-row-<session id>` row and `turn-diff-review`. Background clicks can't switch sessions or send key presses, so keyboard checks need full-screen control.
+The desktop app has no automated tests for these surfaces, by policy ([packages/desktop/AGENTS.md](../packages/desktop/AGENTS.md)).
+
+**Git sandbox.** [git-sandbox.sh](git-sandbox.sh) rebuilds a throwaway repository in a known state: two blocks in one file, one block staged in Git, a deleted file, an empty new file, a 402-line new file, a binary change, a long path, and two commits of history. A `--fixture` can't stand in for it, because the Git panel runs only against a real checkout and the app's own server (`workbench::local` requires a live session). Loosening that safety gate across the workbench for a fixture isn't worth it. Run it, then open the folder:
+
+    cyberdeck/git-sandbox.sh                 # default: $TMPDIR/cyberdeck-git-sandbox
+    Cyberdeck --live --directory "$TMPDIR/cyberdeck-git-sandbox"
+
+Each run wipes and rebuilds the folder. It refuses `/`, your home folder, and any existing folder that isn't a sandbox. All changes start under Other changes. For the This session group, start a session in the sandbox and send "Follow the instructions in .sandbox/session-edits.md". That edits two files and adds one, which then list as this session's.
+
+**Offscreen renders.** Verify by building, installing and driving the real app. The offscreen renderer (`Cyberdeck --live --at 8 --color-theme cyberdeck --scheme dark --script s.json --snap out.png`) renders either scheme without changing the user's theme. A script can tap elements by key, for example a `nav-row-<session id>` row, `deck-changes` (the title bar's Changes) and `turn-diff-review`. Background clicks can't switch sessions or send key presses, so keyboard checks need full-screen control.
