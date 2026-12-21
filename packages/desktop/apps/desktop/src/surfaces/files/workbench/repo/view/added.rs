@@ -134,7 +134,7 @@ pub(crate) fn preview(s: &App, p: &Pal, path: &str) -> Option<El> {
     }
     let name = path.rsplit('/').next().unwrap_or(path);
     let kind = if ext.is_empty() {
-        "File".into()
+        opencode_i18n::t!("ui.git.fileKind").into()
     } else {
         ext.to_ascii_uppercase()
     };
@@ -202,9 +202,9 @@ pub(crate) fn preview(s: &App, p: &Pal, path: &str) -> Option<El> {
             .gap(6.0)
             .child(
                 text(if file.size == 0 {
-                    "Empty file"
+                    opencode_i18n::t!("ui.git.emptyFile")
                 } else {
-                    "New file"
+                    opencode_i18n::t!("ui.git.newFile")
                 })
                 .font(LABEL)
                 .color(p.text),
@@ -227,7 +227,7 @@ pub(crate) fn preview(s: &App, p: &Pal, path: &str) -> Option<El> {
                 band(p)
                     .child(text(format!("{kind} · {size}")).font(META).color(p.muted))
                     .child(spacer())
-                    .child(chip(p, "deck-preview-added", "Preview", false).on_press(
+                    .child(chip(p, "deck-preview-added", opencode_i18n::t!("ui.git.preview"), false).on_press(
                         move |s: &mut App, tx: &mut Tx| {
                             s.open_workspace_file(&open, false, None, tx);
                         },

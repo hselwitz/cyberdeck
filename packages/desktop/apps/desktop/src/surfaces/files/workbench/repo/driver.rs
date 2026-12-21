@@ -65,7 +65,7 @@ pub(super) fn command(
         let status = child.wait()?;
         reader.join().unwrap()?;
         if count? as u64 == LIMIT {
-            return Err(fail("Git output exceeds the 8 MiB workbench limit."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.gitOutputExceedsThe")));
         }
         if status.success()
             && let Some(task) = write
@@ -83,16 +83,13 @@ pub(super) fn command(
             .collect::<Vec<_>>()
             .join(" ");
         return Err(if detail.is_empty() {
-            Error::other(format!(
-                "Git {} failed. Check the repository and credentials in Terminal.",
-                args[0]
-            ))
+            Error::other(opencode_i18n::t!("ui.git.error.commandFailed", command = args[0]))
         } else {
             Error::other(detail)
         });
     }
     String::from_utf8(data)
-        .map_err(|_| fail("Git returned non-UTF-8 data. Use Terminal for this operation."))
+        .map_err(|_| fail(opencode_i18n::t!("ui.git.error.gitReturnedNonUtf")))
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -178,18 +175,18 @@ impl Status {
             )
         {
             return Err(fail(
-                "Branch or HEAD changed. Review the latest changes before continuing.",
+                opencode_i18n::t!("ui.git.error.branchOrHeadChanged"),
             ));
         }
         if now.conflicts {
-            return Err(fail("Resolve conflicts in this checkout first."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.resolveConflictsInThis")));
         }
         Ok(())
     }
 
     fn destination(&self, dir: &str) -> Result<(String, String)> {
         if self.branch.is_empty() {
-            return Err(fail("Switch to a branch first."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.switchToABranch")));
         }
         let names = run(dir, &["remote"])?;
         if self.upstream.is_empty() {
@@ -198,7 +195,7 @@ impl Status {
                 .find(|name| *name == "origin")
                 .or_else(|| (names.lines().count() == 1).then(|| names.trim()))
                 .filter(|name| !name.is_empty() && !name.starts_with('-'))
-                .ok_or_else(|| fail("Set an upstream in Terminal or add an origin remote."))?;
+                .ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.setAnUpstreamIn")))?;
             return Ok((remote.into(), self.branch.clone()));
         }
         let info = run(
@@ -212,9 +209,9 @@ impl Status {
         let (remote, target) = info
             .trim_end()
             .split_once("\0refs/heads/")
-            .ok_or_else(|| fail("Check this branch’s upstream in Terminal."))?;
+            .ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.checkThisBranchsUpstream")))?;
         if remote.starts_with('-') || !names.lines().any(|r| r == remote) {
-            return Err(fail("Upstream remote is missing."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.upstreamRemoteIsMissing")));
         }
         Ok((remote.into(), target.into()))
     }
@@ -228,10 +225,10 @@ impl Status {
     pub fn pull(&self, dir: &str) -> Result<String> {
         self.verify(dir)?;
         if Self::read(dir)?.changed != 0 {
-            return Err(fail("Commit or set aside changes before pulling."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.commitOrSetAside")));
         }
         if self.upstream.is_empty() {
-            return Err(fail("Publish this branch first."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.publishThisBranchFirst")));
         }
         let (remote, target) = self.destination(dir)?;
         run(
@@ -251,7 +248,7 @@ impl Status {
     pub fn switch(&self, dir: &str, branch: &Branch) -> Result<String> {
         self.verify(dir)?;
         if branch.name.starts_with('-') || branch.name.starts_with("@{") || branch.name.is_empty() {
-            return Err(fail("Choose a valid branch name."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.chooseAValidBranch")));
         }
         run(
             dir,
@@ -259,7 +256,7 @@ impl Status {
         )?;
         if branch.kind != Kind::New && Self::read(dir)?.changed != 0 {
             return Err(fail(
-                "Commit or set aside changes before switching. Creating a branch keeps current edits.",
+                opencode_i18n::t!("ui.git.error.commitOrSetAside2"),
             ));
         }
         match branch.kind {
@@ -350,7 +347,7 @@ fn entries(raw: &str) -> Result<Vec<Entry>> {
                 fields
                     .next()
                     .map(str::to_owned)
-                    .ok_or_else(|| fail("Cannot parse Git history."))
+                    .ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.cannotParseGitHistory")))
             };
             Ok(Entry {
                 id: next()?,
@@ -389,14 +386,14 @@ impl Push {
     pub fn preview(dir: &str, s: &Status) -> Result<Self> {
         s.verify(dir)?;
         if s.head.is_empty() {
-            return Err(fail("Create a commit before publishing."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.createACommitBefore")));
         }
         let (remote, target) = s.destination(dir)?;
         // An explicit target keeps push.default and additional configured refspecs out of the preview.
         let urls = run(dir, &["remote", "get-url", "--push", "--all", &remote])?;
         if urls.lines().count() != 1 || urls != run(dir, &["remote", "get-url", &remote])? {
             return Err(fail(
-                "This remote uses a separate push destination. Review it in Terminal.",
+                opencode_i18n::t!("ui.git.error.thisRemoteUsesA"),
             ));
         }
         let old = remote_head(dir, &remote, &target)?;
@@ -404,7 +401,7 @@ impl Push {
         let raw = if old.is_empty() {
             if !s.upstream.is_empty() {
                 return Err(fail(
-                    "Remote branch no longer exists. Check the upstream in Terminal.",
+                    opencode_i18n::t!("ui.git.error.remoteBranchNoLonger"),
                 ));
             }
             run(dir, &["fetch", "--no-tags", &remote])?;
@@ -423,7 +420,7 @@ impl Push {
         } else {
             if s.upstream.is_empty() {
                 return Err(fail(
-                    "That branch already exists remotely. Set its upstream first.",
+                    opencode_i18n::t!("ui.git.error.thatBranchAlreadyExists"),
                 ));
             }
             run(
@@ -437,7 +434,7 @@ impl Push {
             )?;
             if run(dir, &["merge-base", "--is-ancestor", &old, &s.head]).is_err() {
                 return Err(fail(
-                    "Remote is ahead or diverged. Pull or ask the agent to reconcile it.",
+                    opencode_i18n::t!("ui.git.error.remoteIsAheadOr"),
                 ));
             }
             run(
@@ -464,7 +461,7 @@ impl Push {
             || remote_head(dir, &self.remote, &self.target)? != self.old
         {
             return Err(fail(
-                "Push destination changed. Review outgoing commits again.",
+                opencode_i18n::t!("ui.git.error.pushDestinationChangedReview"),
             ));
         }
         let spec = format!("{}:refs/heads/{}", s.head, self.target);
@@ -472,7 +469,7 @@ impl Push {
         if self.old.is_empty() {
             let reference = format!("{}/{}", self.remote, self.target);
             run(dir, &["branch", "--set-upstream-to", &reference, &s.branch])
-                .map_err(|_| fail("Published. Set the upstream in Terminal."))?;
+                .map_err(|_| fail(opencode_i18n::t!("ui.git.error.publishedSetTheUpstream")))?;
         }
         Ok(format!("Pushed to {}/{}", self.remote, self.target))
     }

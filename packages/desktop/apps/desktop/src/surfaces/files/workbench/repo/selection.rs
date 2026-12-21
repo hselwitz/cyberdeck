@@ -67,8 +67,8 @@ pub(super) fn blocks(raw: &str) -> Result<Vec<Block>> {
                 continue;
             }
             let mut fields = line.split_whitespace().skip(1);
-            old = start(fields.next()).ok_or_else(|| fail("Invalid diff range"))?;
-            new = start(fields.next()).ok_or_else(|| fail("Invalid diff range"))?;
+            old = start(fields.next()).ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.invalidDiffRange")))?;
+            new = start(fields.next()).ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.invalidDiffRange")))?;
             inside = true;
         } else if inside && line.starts_with(['+', '-']) {
             let item = block.get_or_insert_with(|| Block {
@@ -124,7 +124,7 @@ impl Scratch {
     pub(super) fn lock(index: &Path) -> Result<Self> {
         let path = index.with_extension("lock");
         fs::File::create_new(&path)
-            .map_err(|_| fail("Git index is busy. Try again when the other operation finishes."))?;
+            .map_err(|_| fail(opencode_i18n::t!("ui.git.error.gitIndexIsBusy")))?;
         Ok(Self(path))
     }
     pub(super) fn new(index: &Path) -> Self {
@@ -179,7 +179,7 @@ fn read(dir: &str, index: Option<&Path>, base: &str, staged: bool) -> Result<Vec
     if raw.is_empty() {
         return Ok(vec![]);
     }
-    let invalid = || fail("Unrecognized Git diff. Check the checkout in Terminal.");
+    let invalid = || fail(opencode_i18n::t!("ui.git.error.unrecognizedGitDiffCheck"));
     let (headers, patch) = raw.split_once("\0\0").ok_or_else(invalid)?;
     let mut headers = headers.split('\0');
     let mut files = Vec::new();
@@ -232,7 +232,7 @@ fn read(dir: &str, index: Option<&Path>, base: &str, staged: bool) -> Result<Vec
 
 pub(super) fn scan(dir: &str, s: &Status) -> Result<Vec<Change>> {
     if s.conflicts {
-        return Err(fail("Resolve conflicts before choosing changes."));
+        return Err(fail(opencode_i18n::t!("ui.git.error.resolveConflictsBeforeChoosing")));
     }
     let base = base(dir, s)?;
     let index = Scratch::new(&index_path(dir)?);
@@ -314,7 +314,7 @@ fn content(source: &str, parts: &[Block]) -> Result<String> {
     for b in parts {
         if b.start < next || b.end() > lines.len() || lines[b.start..b.end()].concat() != b.old {
             return Err(fail(
-                "Changes no longer match the base. Review the updated selection.",
+                opencode_i18n::t!("ui.git.error.changesNoLongerMatch"),
             ));
         }
         for line in &lines[next..b.start] {
@@ -367,7 +367,7 @@ fn update(
 
 pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) -> Result<String> {
     if selected.is_empty() || message.trim().is_empty() {
-        return Err(fail("Select changes and enter a commit message."));
+        return Err(fail(opencode_i18n::t!("ui.git.error.selectChangesAndEnter")));
     }
     s.verify(dir)?;
     let current = scan(dir, s)?;
@@ -381,7 +381,7 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
         "sequencer",
     ] {
         if index.with_file_name(name).exists() {
-            return Err(fail("Finish the current Git operation in Terminal first."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.finishTheCurrentGit")));
         }
     }
     let base = base(dir, s)?;
@@ -425,9 +425,7 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
         let mut union = file.parts.clone();
         if let Some(prior) = staged.iter().find(|f| &f.path == path) {
             let overlap = || {
-                Error::other(format!(
-                    "Staged changes overlap in {path}. Resolve them in Git first."
-                ))
+                Error::other(opencode_i18n::t!("ui.git.error.stagedOverlap", path = path))
             };
             if prior.unsupported || prior.after != file.after {
                 return Err(overlap());
@@ -466,7 +464,7 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
     fs::rename(&restored.0, &lock.0)
         .and_then(|_| fs::rename(&lock.0, &index))
         .map_err(|_| {
-            fail("Committed, but staging could not be updated. Inspect the index in Terminal.")
+            fail(opencode_i18n::t!("ui.git.error.committedButStagingCould"))
         })?;
     Ok(format!("Committed · {}", message.trim()))
 }

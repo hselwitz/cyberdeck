@@ -76,7 +76,7 @@ fn entries(
     let raw = command(dir, index, &args, None)?;
     let mut fields = raw.split_terminator('\0').peekable();
     let mut out = Vec::new();
-    let invalid = || fail("Invalid new file list from Git.");
+    let invalid = || fail(opencode_i18n::t!("ui.git.error.invalidNewFileList"));
     while fields.peek().is_some_and(|s| s.starts_with(':')) {
         let header = fields.next().ok_or_else(invalid)?;
         let mut meta = header.split_whitespace();
@@ -155,13 +155,13 @@ fn entry(dir: &str, index: &Path, path: &str) -> Result<Option<String>> {
     }
     let (meta, name) = raw
         .split_once('\t')
-        .ok_or_else(|| fail("Invalid Git index entry."))?;
+        .ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.invalidGitIndexEntry")))?;
     if name.strip_suffix('\0') != Some(path) {
-        return Err(fail("File changed. Review changes again."));
+        return Err(fail(opencode_i18n::t!("ui.git.error.fileChangedReviewChanges")));
     }
     Ok(Some(
         meta.strip_suffix(" 0")
-            .ok_or_else(|| fail("Resolve conflicts first."))?
+            .ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.resolveConflictsFirst")))?
             .to_owned(),
     ))
 }
@@ -181,7 +181,7 @@ impl Added {
     fn verify(&self, dir: &str) -> Result<PathBuf> {
         let path = target(dir, &self.path)?;
         if !path.is_file() || fingerprint(&path, 0)?.0 != self.sha256 {
-            return Err(fail("New file changed. Review the current version first."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.newFileChangedReview")));
         }
         Ok(path)
     }
@@ -190,22 +190,22 @@ impl Added {
         self.verify(dir)?;
         command(dir, Some(proposed), &["add", "--", &self.path], None)?;
         let got =
-            entry(dir, proposed, &self.path)?.ok_or_else(|| fail("Unable to stage the file."))?;
+            entry(dir, proposed, &self.path)?.ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.unableToStageThe")))?;
         if got.split_whitespace().next() != Some(&self.mode)
             || self.staged.as_ref().is_some_and(|old| *old != got)
         {
             return Err(fail(
-                "The staged copy differs from disk. Review it in Git first.",
+                opencode_i18n::t!("ui.git.error.theStagedCopyDiffers"),
             ));
         }
         self.verify(dir)?;
         if entry(dir, restored, &self.path)? != self.staged {
-            return Err(fail("Staging changed. Review changes again."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.stagingChangedReviewChanges")));
         }
         if self.staged.is_none() {
             command(dir, Some(restored), &["add", "--", &self.path], None)?;
             if entry(dir, restored, &self.path)?.as_ref() != Some(&got) {
-                return Err(fail("New file changed while staging."));
+                return Err(fail(opencode_i18n::t!("ui.git.error.newFileChangedWhile")));
             }
         }
         Ok(())
@@ -251,13 +251,13 @@ impl Operation {
         let path = &file.path;
         if !run(dir, &["ls-tree", "-z", &base, "--", path])?.is_empty() {
             return Err(fail(
-                "This path is already tracked. Review the current branch.",
+                opencode_i18n::t!("ui.git.error.thisPathIsAlready"),
             ));
         }
         let previous = entry(dir, &scratch.0, path)?;
         let restoring = matches!(self, Self::Restore(_));
         if (restoring && previous.is_some()) || (!restoring && previous != file.staged) {
-            return Err(fail("Staging changed. Review changes again."));
+            return Err(fail(opencode_i18n::t!("ui.git.error.stagingChangedReviewChanges")));
         }
         let full = if restoring {
             target(dir, path)?
@@ -269,14 +269,14 @@ impl Operation {
             Self::Stage(_) => {
                 command(dir, Some(&scratch.0), &["add", "--", path], None)?;
                 file.verify(dir)?;
-                "Staged"
+                opencode_i18n::t!("ui.git.done.staged")
             }
             Self::Unstage(_) | Self::Trash(_) => {
                 if let Some(expected) = &previous {
                     command(dir, Some(&scratch.0), &["add", "--", path], None)?;
                     if entry(dir, &scratch.0, path)?.as_ref() != Some(expected) {
                         return Err(fail(
-                            "Staged copy differs from disk. Save that version in Git before removing it.",
+                            opencode_i18n::t!("ui.git.error.stagedCopyDiffersFrom"),
                         ));
                     }
                     command(
@@ -293,9 +293,9 @@ impl Operation {
                         file: file.clone(),
                         location,
                     }));
-                    "Moved to Trash"
+                    opencode_i18n::t!("ui.git.done.trashed")
                 } else {
-                    "Unstaged"
+                    opencode_i18n::t!("ui.git.done.unstaged")
                 }
             }
             Self::Restore(saved) => {
@@ -308,11 +308,11 @@ impl Operation {
                     command(dir, Some(&scratch.0), &["add", "--", path], None)?;
                     if entry(dir, &scratch.0, path)? != file.staged {
                         return Err(fail(
-                            "File restored on disk. Review it before staging again.",
+                            opencode_i18n::t!("ui.git.error.fileRestoredOnDisk"),
                         ));
                     }
                 }
-                "Restored"
+                opencode_i18n::t!("ui.git.done.restored")
             }
         };
         if file.staged.is_some() || matches!(self, Self::Stage(_)) {
@@ -342,9 +342,9 @@ fn trash(path: &Path, restore: Option<&Path>) -> Result<PathBuf> {
     result
         .and_then(|u| u.path())
         .map(|p| PathBuf::from(p.to_string()))
-        .ok_or_else(|| fail("Open Trash in Finder to restore this file."))
+        .ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.openTrashInFinder")))
 }
 #[cfg(not(target_os = "macos"))]
 fn trash(_: &Path, _: Option<&Path>) -> Result<PathBuf> {
-    Err(fail("Trash requires macOS."))
+    Err(fail(opencode_i18n::t!("ui.git.error.trashRequiresMacos")))
 }

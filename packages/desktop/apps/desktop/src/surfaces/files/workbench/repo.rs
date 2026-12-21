@@ -200,7 +200,7 @@ impl Repository {
                 self.message = TextEdit::new(message);
                 self.source = Subject::Generated;
                 self.error = Some(
-                    "Model unavailable. Review the local suggestion before committing.".into(),
+                    opencode_i18n::t!("ui.git.error.modelUnavailableReviewThe").into(),
                 );
             }
             Err(error) => self.error = Some(error.to_string()),
@@ -390,24 +390,24 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 .any(|(f, d)| f.dir == repo.dir && d.edit.as_ref().is_some_and(|e| e.paused())))
     {
         edit(s).error = Some(
-            "Wait for active sessions and resolve paused edits in this checkout first.".into(),
+            opencode_i18n::t!("ui.git.error.waitForActiveSessions").into(),
         );
         tx.instant();
         return;
     }
     let label = match action {
         Action::Status => "",
-        Action::Branches => "Loading branches…",
-        Action::Switch(_) => "Switching branch…",
-        Action::History(_) | Action::Show(_) => "Reading history…",
-        Action::Fetch => "Fetching…",
-        Action::Pull => "Pulling…",
-        Action::Preview => "Checking outgoing commits…",
-        Action::Send(_) => "Pushing…",
+        Action::Branches => opencode_i18n::t!("ui.git.busy.branches"),
+        Action::Switch(_) => opencode_i18n::t!("ui.git.busy.switch"),
+        Action::History(_) | Action::Show(_) => opencode_i18n::t!("ui.git.busy.history"),
+        Action::Fetch => opencode_i18n::t!("ui.git.busy.fetch"),
+        Action::Pull => opencode_i18n::t!("ui.git.busy.pull"),
+        Action::Preview => opencode_i18n::t!("ui.git.busy.preview"),
+        Action::Send(_) => opencode_i18n::t!("ui.git.busy.push"),
         Action::Match => "",
-        Action::Generate(_) => "Writing message…",
-        Action::Commit => "Committing…",
-        Action::File(_) => "Updating file…",
+        Action::Generate(_) => opencode_i18n::t!("ui.git.busy.generate"),
+        Action::Commit => opencode_i18n::t!("ui.git.busy.commit"),
+        Action::File(_) => opencode_i18n::t!("ui.git.busy.file"),
     };
     let dir = repo.dir.clone();
     let session = repo.session.clone();
@@ -443,7 +443,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
         let status = if refresh_status {
             Status::read(&dir)
         } else {
-            status.ok_or_else(|| fail("Open a Git checkout first."))
+            status.ok_or_else(|| fail(opencode_i18n::t!("ui.git.error.openAGitCheckout")))
         };
         let mut synced = None;
         let result = if matches!(action, Action::Status) {
@@ -481,7 +481,7 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 crate::status_toast::succeed(s, message.clone(), "");
             }
             if let Err(error) = &result && state(s).status.is_none() && synced.is_none() {
-                crate::status_toast::fail(s, "Couldn’t review changes", error.to_string());
+                crate::status_toast::fail(s, opencode_i18n::t!("ui.git.reviewFailed"), error.to_string());
             }
             let status_changed = synced.as_ref().is_some_and(|next| *next != state(s).status);
             let rescan = status_changed && matches!(result, Ok(Response::Status));
@@ -588,7 +588,7 @@ fn perform(
         }
         Action::Generate(commit) => {
             if selected.is_empty() {
-                return Err(fail("Select changes first."));
+                return Err(fail(opencode_i18n::t!("ui.git.error.selectChangesFirst")));
             }
             let mut request = serde_json::json!({"prompt":selection::prompt(selected)});
             if let Some(model) = model.filter(|m| !m.id.is_empty() && !m.provider.is_empty()) {
@@ -613,7 +613,7 @@ fn perform(
                     response = generate().await;
                 }
                 let result = response.map_err(|_| {
-                    fail("Couldn’t generate a message. Check the model or enter your own.")
+                    fail(opencode_i18n::t!("ui.git.error.couldntGenerateAMessage"))
                 })?;
                 result["data"]["text"]
                     .as_str()
@@ -621,7 +621,7 @@ fn perform(
                     .filter(|s| !s.is_empty() && s.len() <= 200 && !s.contains(char::is_control))
                     .map(str::to_owned)
                     .ok_or_else(|| {
-                        fail("Model returned an invalid subject. Enter a message or retry.")
+                        fail(opencode_i18n::t!("ui.git.error.modelReturnedAnInvalid"))
                     })
             });
             match subject {
@@ -638,7 +638,7 @@ fn wait<T>(task: impl Future<Output = Result<T>>) -> Result<T> {
 }
 #[cfg(target_arch = "wasm32")]
 fn wait<T>(_: impl Future<Output = Result<T>>) -> Result<T> {
-    Err(fail("Git requires the local Mac app."))
+    Err(fail(opencode_i18n::t!("ui.git.error.gitRequiresTheLocal")))
 }
 
 pub(super) use evidence::record;
