@@ -470,9 +470,8 @@ fn permission_card_frame(
         .child(footer)
 }
 
-/// Cyberdeck's permission card: outlined in the warning ink with its top-left corner cut, a
-/// tinted strip naming the action and the queue across its head, then the details and the keys.
-/// It sits flat, with no shadow to trace the corner the cut takes away.
+/// Cyberdeck's permission card: the request frame (`deck`), its strip naming the action and the
+/// queue, then the details and the keys.
 #[allow(clippy::too_many_arguments)]
 fn deck_card(
     p: &Pal,
@@ -485,21 +484,13 @@ fn deck_card(
     fade: rune::Transition,
 ) -> El {
     let fill = crate::composer::composer_fill(p);
-    let strip = row()
-        .key("permission-strip")
-        .w_full()
-        .h(32.0)
-        .px(12.0)
-        .gap(10.0)
-        .center_y()
-        .fill(crate::palette::over(fill, p.warning, 0.08))
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.warning.alpha(0.3))
-        .child(el().size(7.0, 7.0).fill(p.warning).a11y_hidden())
-        .child(text(format!("PERMISSION · {}", action.to_uppercase())).font(opencode_ui::style::CAPTION).color(p.warning))
-        .child(rune::spacer())
-        .children(queue_counter.map(|count| {
-            text(count).key("permission-queue-count").font(opencode_ui::style::TELEMETRY).color(p.muted)
-        }));
+    let strip = super::deck::strip(
+        p,
+        "permission-strip",
+        fill,
+        &opencode_i18n::t!("ui.deck.permission", action = action),
+        queue_counter.map(|count| text(count).key("permission-queue-count").font(opencode_ui::style::TELEMETRY).color(p.muted)),
+    );
     let footer = row()
         .key("permission-footer")
         .w_full()
@@ -509,7 +500,7 @@ fn deck_card(
         .center_y()
         .child(prompt)
         .child(row().key("permission-actions").gap(8.0).flex_wrap().justify_end().child(deny).child(approve));
-    col()
+    let card = col()
         .key(PERMISSION_FOCUS)
         .role("region")
         .labelled_by("permission-title")
@@ -517,14 +508,10 @@ fn deck_card(
         .focusable(true)
         .tab_index(-1)
         .w_full()
-        .padding(1.0)
-        .corners([0.0, crate::composer::RADIUS, crate::composer::RADIUS, crate::composer::RADIUS])
-        .fill(fill)
-        .border(1.0, p.warning)
         .transition(fade)
         .child(strip)
-        .child(col().w_full().padding(12.0).gap(10.0).children(details).child(footer))
-        .child(opencode_ui::chassis::chamfer_weighted(p.bg_base, Some((p.warning, 1.0)), 0.0))
+        .child(col().w_full().padding(12.0).gap(10.0).children(details).child(footer));
+    super::deck::frame(p, card, fill)
 }
 
 /// The approval covers future runs of the named automation rather than a single invocation.

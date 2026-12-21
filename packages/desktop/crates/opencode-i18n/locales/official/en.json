@@ -2528,6 +2528,8 @@
   "ui.common.showLess": "Show less",
   "ui.common.showMore": "Show more",
   "ui.common.submit": "Submit",
+  "ui.deck.permission": "Permission · {{action}}",
+  "ui.deck.question": "Question",
   "ui.diagramPreview.label": "Diagram",
   "ui.diagramPreview.open": "Maximize diagram",
   "ui.fileMedia.binary.description.default": "Binary content",
