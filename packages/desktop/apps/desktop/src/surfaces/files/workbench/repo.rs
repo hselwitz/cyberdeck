@@ -644,6 +644,36 @@ fn wait<T>(_: impl Future<Output = Result<T>>) -> Result<T> {
 pub(super) use evidence::record;
 pub(crate) use view::preview;
 pub(super) use view::{actions, added, block_checkbox, file_checkbox, panel};
+pub(crate) use view::toggle_path;
+
+/// With every change listed, the changed paths split into those this session
+/// touched and the rest, each in the review's own order. None while the list
+/// is narrowed to this session, outside Git mode, or when the session touched
+/// nothing, so the folder tree shows instead.
+pub(crate) fn session_groups(s: &App, sid: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let repo = &s.kernel.slots.try_untracked(&WORK)?.repo;
+    let review = s.kernel.slots.untracked(&crate::review::REVIEW).sessions.get(sid)?;
+    if repo.session != sid || s.narrow() || review.mode != crate::review::ChangeMode::Git {
+        return None;
+    }
+    let Selection::Ready {
+        scope: Scope::All,
+        files,
+    } = &repo.selection
+    else {
+        return None;
+    };
+    let ours = |path: &str| {
+        files
+            .iter()
+            .any(|pick| pick.file.path == path && pick.origins.contains(&Origin::Session))
+    };
+    let (session, other): (Vec<_>, Vec<_>) =
+        opencode_code_view::data::review::sort_review_paths(&review.listed)
+            .into_iter()
+            .partition(|path| ours(path));
+    (!session.is_empty()).then_some((session, other))
+}
 
 pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<El> {
     if s.kernel.slots.try_untracked(&WORK)?.repo.session != sid
@@ -659,8 +689,10 @@ pub(crate) fn tree_checkbox(s: &App, p: &Pal, sid: &str, path: &str) -> Option<E
         return None;
     }
     let check = file_checkbox(s, p, path, "deck-tree-check")?;
-    // With every change listed, mark the files this session touched.
-    let check = if let Selection::Ready {
+    // With every change listed, mark the files this session touched (the
+    // grouped list says so in its headers instead).
+    let check = if session_groups(s, sid).is_none()
+        && let Selection::Ready {
         scope: Scope::All,
         files,
     } = &s.kernel.slots.untracked(&WORK).repo.selection

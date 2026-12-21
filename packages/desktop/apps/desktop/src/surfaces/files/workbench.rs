@@ -6,7 +6,10 @@ mod panel;
 mod repo;
 pub(crate) use changes::decorate;
 pub(crate) use panel::render;
-pub(crate) use repo::{changed, filtered, filtered_mut, open_branches, preview, request_text, tracking, tree_checkbox};
+pub(crate) use repo::{
+    changed, filtered, filtered_mut, open_branches, preview, request_text, session_groups, toggle_path,
+    tracking, tree_checkbox,
+};
 
 use crate::{App, palette::Pal};
 use opencode_kernel::Slot;

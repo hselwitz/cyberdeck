@@ -13,7 +13,14 @@ fn step_review_file(app: &mut App, sid: &str, forward: bool, tx: &mut Tx) -> boo
         let Some(sr) = session_review(app, sid).filter(|sr| !sr.listed.is_empty()) else {
             return false;
         };
-        let order = opencode_code_view::data::review::sort_review_paths(&sr.listed);
+        // The Git panel's grouped list reads this session's files first; step in that order.
+        let order = match crate::files::workbench::session_groups(app, sid) {
+            Some((mut session, other)) => {
+                session.extend(other);
+                session
+            }
+            None => opencode_code_view::data::review::sort_review_paths(&sr.listed),
+        };
         if order.is_empty() {
             return false;
         }
@@ -30,6 +37,10 @@ fn step_review_file(app: &mut App, sid: &str, forward: bool, tx: &mut Tx) -> boo
     crate::plugin_host::bump_scope(crate::plugin_host::SurfaceScope::Panels);
     if matches!(tx.focused(), Some("review-prev-file" | "review-next-file")) {
         tx.focus(if forward { "review-next-file" } else { "review-prev-file" }, false);
+    }
+    // J / K from the file list carry its focus to the file they open.
+    if let Some(prefix) = tx.focused().and_then(|k| k.get(..3)).filter(|p| matches!(*p, "rf:" | "rt:")) {
+        tx.focus(format!("{prefix}{target}"), true);
     }
     true
 }
@@ -96,6 +107,26 @@ pub(crate) fn key_impl(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
             if step_review_file(app, &sid, forward, tx) {
                 return true;
             }
+        }
+    }
+    // From a row of the file list, J / K step through the files and X includes the open one in
+    // the commit (Space opens the row itself). Only there: with nothing focused, a letter starts
+    // a prompt instead.
+    if unmodified
+        && !app.composer.focused
+        && tx.focused().is_some_and(|k| k.starts_with("rf:") || k.starts_with("rt:"))
+        && let rune::Key::Text(ref t) = ev.key
+    {
+        match t.as_str() {
+            "j" | "k" => return step_review_file(app, &sid, t == "j", tx),
+            "x" => {
+                if let Some(path) = session_review(app, &sid).and_then(|sr| sr.active_path.clone())
+                    && crate::files::workbench::toggle_path(app, &path, tx)
+                {
+                    return true;
+                }
+            }
+            _ => {}
         }
     }
     if app.composer.focused || !side_focused || (!stage && active_pane_focus != review_pane) {

@@ -9,6 +9,7 @@ use super::{
     edit, start, state,
 };
 pub(in super::super) use commit::{block_checkbox, file_checkbox};
+pub(crate) use commit::toggle_path;
 use opencode_feature_panels::PanelViewCtx;
 use opencode_i18n::{plural, t};
 use opencode_ui::{focus::FocusExt, panel_chrome};

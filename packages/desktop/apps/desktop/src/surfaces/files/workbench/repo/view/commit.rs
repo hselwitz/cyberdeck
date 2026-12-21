@@ -146,6 +146,18 @@ pub(in super::super::super) fn block_checkbox(
     )
 }
 
+/// Space in the review: include or leave out every visible block of `path`.
+pub(crate) fn toggle_path(s: &mut App, path: &str, tx: &mut Tx) -> bool {
+    let Selection::Ready { files, .. } = &state(s).selection else {
+        return false;
+    };
+    let Some(index) = files.iter().position(|pick| pick.file.path == path) else {
+        return false;
+    };
+    toggle(s, index, None, tx);
+    true
+}
+
 fn toggle(s: &mut App, index: usize, part: Option<usize>, tx: &mut Tx) {
     let repo = edit(s);
     let Selection::Ready { scope, files, .. } = &mut repo.selection else {

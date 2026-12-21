@@ -371,6 +371,9 @@ pub(crate) fn view_impl(app: &App, p: &Pal, args: crate::files::split::FileTreeA
         return workspace(app, p, &args.sid, args.narrow, args.width, args.kinds, args.selected, &args.filter, args.pick);
     }
     if args.filter.is_empty() {
+        if let Some(groups) = crate::files::workbench::session_groups(app, &args.sid) {
+            return grouped(p, &args.sid, groups, args.selected, args.pick);
+        }
         change_tree(app, p, &args.sid, args.kinds, args.selected, args.pick)
     } else {
         filtered(app, p, &args.sid, &args.filter, args.kinds, args.selected, args.highlighted, args.pick)
@@ -579,38 +582,116 @@ fn filtered(app: &App, p: &Pal, sid: &str, query: &str, _kinds: Rc<HashMap<Strin
         move |_s: &App, i, emit| opencode_ui::virtual_key::emit_prefixed_key("rf:", &keys[i], emit),
         move |s: &App, i| {
             let path = &found[i];
-            let meta = session_review(s, &sid_rows).and_then(|sr| sr.meta.iter().find(|m| &m.path == path));
             let is_highlighted = effective_highlight.as_deref().map_or(i == 0, |h| h == path);
             let on = selected.as_deref() == Some(path.as_str()) || is_highlighted;
-            let (dir, name) = (Some(opencode_kit::path::parent(path)).filter(|d| !d.is_empty()), opencode_kit::path::basename(path));
-            let t = tree_icons::file(name);
-            let mut r = row()
-                .w_full()
-                .h(LIST_ROW_H)
-                .px(6.0)
-                .gap(5.0)
-                .center_y()
-                .radius(5.0)
-                .fill(if on { pal.row_active } else { Color::TRANSPARENT })
-                .hover(pal.hover)
-                .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
-                .role("option")
-                .checked(is_highlighted)
-                .child(icon(t.icon(), 16.0).color(if on { t.color(pal.dark) } else { pal.icon_muted }))
-                .child(text(opencode_ui::one_line::one_line(name).into_owned()).font(UI_SMALL).color(pal.text).shrink().min_w(0.0).truncate_fade());
-            r = match dir {
-                Some(d) => r.child(text(opencode_ui::one_line::one_line(d).into_owned()).font(UI_SMALL).color(pal.faint).grow(1.0).shrink().min_w(0.0).truncate_fade()),
-                None => r.child(el().grow(1.0)),
-            };
-            if let Some(m) = meta {
-                r = r.child(counts(&pal, m.additions, m.deletions));
-            }
-            let check = crate::files::workbench::tree_checkbox(s, &pal, &sid_rows, path);
-            crate::open_in::context(picked(r.children(check), &pick, path), path.clone())
+            flat_row(s, &pal, &sid_rows, path, on, is_highlighted, &pick)
         },
     ).virtual_rows_version(version);
     // The filter's rows in the same Pierre tree as the folders, with its bar.
     crate::files::view::tree_scroll::<App>(p, "review-filter-scroll", sid, list)
+}
+
+/// One changed file as a flat row: its icon, name, folder, counts and commit checkbox.
+fn flat_row(s: &App, pal: &Pal, sid: &str, path: &str, on: bool, checked: bool, pick: &Option<crate::files::split::TreePickAttach>) -> El {
+    let meta = session_review(s, sid).and_then(|sr| sr.meta.iter().find(|m| m.path == path));
+    let (dir, name) = (Some(opencode_kit::path::parent(path)).filter(|d| !d.is_empty()), opencode_kit::path::basename(path));
+    let t = tree_icons::file(name);
+    let mut r = row()
+        .w_full()
+        .h(LIST_ROW_H)
+        .px(6.0)
+        .gap(5.0)
+        .center_y()
+        .radius(5.0)
+        .fill(if on { pal.row_active } else { Color::TRANSPARENT })
+        .hover(pal.hover)
+        .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+        .role("option")
+        .checked(checked)
+        .child(icon(t.icon(), 16.0).color(if on { t.color(pal.dark) } else { pal.icon_muted }))
+        .child(text(opencode_ui::one_line::one_line(name).into_owned()).font(UI_SMALL).color(pal.text).shrink().min_w(0.0).truncate_fade());
+    r = match dir {
+        Some(d) => r.child(text(opencode_ui::one_line::one_line(d).into_owned()).font(UI_SMALL).color(pal.faint).grow(1.0).shrink().min_w(0.0).truncate_fade()),
+        None => r.child(el().grow(1.0)),
+    };
+    if let Some(m) = meta {
+        r = r.child(counts(pal, m.additions, m.deletions));
+    }
+    let check = crate::files::workbench::tree_checkbox(s, pal, sid, path);
+    crate::open_in::context(picked(r.children(check), pick, path), path.to_owned())
+}
+
+/// The Git panel's list while it shows every change: what this session touched first, then the
+/// rest, each under its own heading, so the session's work never mixes into unrelated edits.
+fn grouped(p: &Pal, sid: &str, groups: (Vec<String>, Vec<String>), selected: Option<String>, pick: Option<crate::files::split::TreePickAttach>) -> El {
+    enum Line {
+        Head(&'static str, usize),
+        File(String),
+    }
+    let (session, other) = groups;
+    let mut lines = vec![Line::Head(opencode_i18n::t!("ui.git.thisSession"), session.len())];
+    lines.extend(session.into_iter().map(Line::File));
+    if !other.is_empty() {
+        lines.push(Line::Head(opencode_i18n::t!("ui.git.otherChanges"), other.len()));
+        lines.extend(other.into_iter().map(Line::File));
+    }
+    let version = {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        for line in &lines {
+            match line {
+                Line::Head(_, n) => n.hash(&mut h),
+                Line::File(path) => path.hash(&mut h),
+            }
+        }
+        h.finish()
+    };
+    let lines = Rc::new(lines);
+    let keys = Rc::clone(&lines);
+    let sid_rows = sid.to_owned();
+    let pal = *p;
+    let list = col()
+        .key("review-group-rows")
+        .w_full()
+        .px(4.0)
+        .pb(8.0)
+        .growth(GrowthSpec::default())
+        .role("listbox")
+        .label_static(opencode_i18n::t!("settings.timeline.row.turnDiffs.title"))
+        .focus_group()
+        .virtual_rows_key_with(
+            lines.len(),
+            LIST_ROW_H,
+            move |_s: &App, i, emit| match &keys[i] {
+                Line::Head(label, _) => opencode_ui::virtual_key::emit_prefixed_key("rg:", label, emit),
+                Line::File(path) => opencode_ui::virtual_key::emit_prefixed_key("rf:", path, emit),
+            },
+            move |s: &App, i| match &lines[i] {
+                Line::Head(label, n) => row()
+                    .w_full()
+                    .h(LIST_ROW_H)
+                    .px(6.0)
+                    .pt(if i == 0 { 0.0 } else { 8.0 })
+                    .gap(8.0)
+                    .center_y()
+                    .role("heading")
+                    .label(format!("{label}, {n}"))
+                    .child(text(label.to_uppercase()).font(opencode_ui::style::CAPTION).color(pal.muted))
+                    .child(text(format!("{n:02}")).font(MONO_COUNT).color(pal.faint)),
+                Line::File(path) => {
+                    let on = selected.as_deref() == Some(path.as_str());
+                    // A Tab stop like the tree's rows, so J, K and Space reach the review from here.
+                    flat_row(s, &pal, &sid_rows, path, on, on, &pick).focusable(true).focus_selected(on)
+                }
+            },
+        )
+        .virtual_rows_version(version);
+    // Vertical only, unlike the tree: each row fits the pane, so a long folder truncates and the
+    // counts and the commit checkbox stay in view.
+    let scroll = opencode_ui::scroller::scroller(&format!("review-group-scroll-{sid}"))
+        .bar(opencode_ui::scroller::Bar::Tree { fg: p.muted, bg: p.bg_base })
+        .build::<App>(p, col().w_full().grow(1.0).min_h(0.0), list);
+    col().w_full().grow(1.0).min_h(0.0).child(scroll)
 }
 
 fn counts(p: &Pal, adds: u32, dels: u32) -> El {

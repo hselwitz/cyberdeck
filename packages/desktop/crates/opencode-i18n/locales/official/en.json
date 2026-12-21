@@ -2593,6 +2593,7 @@
   "ui.git.older": "Older",
   "ui.git.origin.other": "Change",
   "ui.git.origin.review": "Needs review",
+  "ui.git.otherChanges": "Other changes",
   "ui.git.outgoing": "{{branch}} → {{target}} · {{count}} outgoing",
   "ui.git.patchLimit": "Preview limited to 400 lines.",
   "ui.git.previous": "Previous",
