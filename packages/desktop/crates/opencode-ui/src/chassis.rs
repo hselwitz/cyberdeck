@@ -52,3 +52,15 @@ pub fn chamfered(size: [f32; 2], fill: Color) -> Shape {
     let ([w, h], c) = (size, CHAMFER);
     Shape::new().fill(vec![[c, 0.0], [w, 0.0], [w, h], [0.0, h], [0.0, c]], fill)
 }
+
+/// [`chamfered`] with a 1 pt `edge` outline along its top, its sides and the cut, and its bottom
+/// left open for a frame below to carry the outline on, for a floating surface with nothing solid
+/// behind its corner for a [`chamfer`] cap to paint.
+pub fn chamfered_ring(size: [f32; 2], fill: Color, edge: Color) -> Shape {
+    let ([w, h], c) = (size, CHAMFER);
+    // The cut's inner edge runs parallel to the outer one, 1 pt in.
+    let i = c + std::f32::consts::SQRT_2 - 1.0;
+    Shape::new()
+        .fill(vec![[c, 0.0], [w, 0.0], [w, h], [0.0, h], [0.0, c]], edge)
+        .fill(vec![[i, 1.0], [w - 1.0, 1.0], [w - 1.0, h], [1.0, h], [1.0, i]], fill)
+}

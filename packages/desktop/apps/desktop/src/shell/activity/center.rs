@@ -1,14 +1,15 @@
 //! Global within the selected service, independent of project and tab visibility.
 use super::{Activity, for_row, outcome};
 use crate::App;
-use crate::palette::{Elevate, Pal};
+use crate::palette::Pal;
 use crate::shell::navigation::model::Status;
 use crate::view::UI_MED;
 use opencode_ui::style::{CAPTION, TELEMETRY};
 use opencode_kernel::{AppOverlays, Slot};
 use opencode_kit::model::SessionInfo;
 use opencode_ui::focus::FocusExt;
-use rune::{Align, Color, Cx, El, Icon, Key, KeyEvent, Side, TextStyle, Tracked, Tx, col, el, icon, row, spacer, text};
+use opencode_kit::model::Pending;
+use rune::{Color, Cx, El, Icon, Key, KeyEvent, TextStyle, Tracked, Tx, col, el, icon, row, spacer, text};
 use rustc_hash::FxHashSet;
 
 pub(super) const COMMAND: &str = "cyberdeck.activity";
@@ -18,8 +19,15 @@ const LIST: &str = "deck-activity-scroll";
 const PANEL: &str = "deck-activity-center";
 const RECENT: usize = 8;
 const DAY: i64 = 86_400_000;
-const SMALL: TextStyle = TextStyle::new(11.5, 460.0).lh(16.0);
 const CLOCK: TextStyle = TextStyle::new(11.0, 480.0).mono().lh(16.0);
+/// A run's current step and a key's label: mono, as the instruments around them are.
+const STEP: TextStyle = TextStyle::new(11.0, 450.0).mono().lh(16.0);
+const SMALL: TextStyle = TextStyle::new(11.5, 460.0).lh(16.0);
+/// The overlay's header: its height is fixed, so its cut face can be drawn to size.
+const HEADER_H: f32 = 44.0;
+const FOOTER_H: f32 = 34.0;
+/// The most segments the header's gauge draws, one per live run.
+const GAUGE: usize = 12;
 static SIGNAL: Icon = Icon {
     name: "deck-activity",
     view: 18.0,
@@ -193,10 +201,6 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
         .marks_snapshot()
         .live_roots()
         .fold((0, 0), |(count, waiting), (_, needs_input)| (count + 1, waiting + usize::from(needs_input)));
-    let chord = match crate::keymap::overrides::command(COMMAND) {
-        Some(binding) => binding.chords().first().copied(),
-        None => s.kernel.commands.get(COMMAND).and_then(|entry| entry.chord()),
-    };
     let open = matches!(s.kernel.slots.get(&CENTER), Center::Open { .. });
     let ink = if needed > 0 {
         p.warning
@@ -217,7 +221,7 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
         .role("button")
         .label(label.clone())
         .help(label)
-        .help_keys(chord.map(crate::keymap::caps).unwrap_or_default())
+        .help_keys(keys(s))
         .expanded(open)
         .no_window_drag()
         .preserve_focus_on_press(true)
@@ -265,94 +269,205 @@ pub(crate) fn control(s: &App, p: &Pal, compact: bool) -> El {
     }))
 }
 
+/// The Activity command's keys, as the user has bound them.
+fn keys(s: &App) -> Vec<String> {
+    let chord = match crate::keymap::overrides::command(COMMAND) {
+        Some(binding) => binding.chords().first().copied(),
+        None => s.kernel.commands.get(COMMAND).and_then(|entry| entry.chord()),
+    };
+    chord.map(crate::keymap::caps).unwrap_or_default()
+}
+
 fn item_row(s: &App, p: &Pal, item: &Item<'_>, selected: bool) -> El {
     let activity = item.activity;
     let id = item.id.to_owned();
-    let id_for_trace = item.id;
     let title = item.info.map(|info| crate::tabs::tab_title(&info.title)).unwrap_or_else(|| "Session".into());
     let context = item.info.map_or("Loading project", |info| super::context(s, info));
+    let project = item.info.and_then(|info| s.project_for_session(info));
     let summary = item.info.filter(|_| activity == Activity::Completed).and_then(|info| super::summary(s, info));
-    let detail = summary.map_or_else(|| activity.label(), |summary| summary.text.as_str());
     let time = if activity.live() {
         activity.elapsed(s)
     } else {
         Some(crate::shell::navigation::row::short_age(s.now_minute_ms(), item.time))
     };
-    let viewed = activity == Activity::Completed && item.info.is_some_and(|info| !info.unread());
-    let ink = if viewed { p.faint } else { activity.ink(p) };
-    let dot = if viewed {
-        icon(&rune_theme_opencode::icons::CHECK, 12.0).color(ink)
-    } else {
-        activity.dot(p).unwrap_or_else(el)
+    let needs = matches!(activity, Activity::NeedsYou { .. });
+    // A permission this row can answer in place: not an automation's, which asks something else.
+    let request = needs
+        .then(|| s.family_requests(item.id).0)
+        .flatten()
+        .and_then(|rid| s.pending.iter().find(|pending| pending.id() == rid));
+    let ask = match request {
+        Some(Pending::Permission { resources, .. }) => resources.first().map(String::as_str),
+        _ => None,
+    };
+    let detail = match (summary, ask) {
+        (Some(summary), _) => summary.text.clone(),
+        (None, Some(ask)) => format!("{} · {ask}", activity.label()),
+        (None, None) => activity.label().to_owned(),
     };
     let label = format!("{context} · {title} · {detail}");
-    row()
+    let tint = if needs { session_view::palette::over(p.bg_base, p.warning, 0.07) } else { Color::TRANSPARENT };
+    let base = row()
         .key(format!("activity-{id}"))
         .role("option")
         .label(label.clone())
         .help(label)
         .focus_selected(selected)
         .w_full()
-        .gap(7.0)
-        .px(9.0)
-        .py(7.0)
-        .radius(3.0)
-        .items_start()
-        .fill(if selected { p.layer2 } else { Color::TRANSPARENT })
+        .gap(14.0)
+        .px(16.0)
+        .py(if activity.live() { 9.0 } else { 7.0 })
+        .center_y()
+        .fill(if selected { p.layer2 } else { tint })
         .hover(p.hover)
         .press(p.pressed)
         .preserve_focus_on_press(true)
-        .on_press(move |s: &mut App, tx: &mut Tx| open(s, &id, tx))
-        .child(el().size(13.0, 16.0).center().child(dot))
+        .on_press({
+            let id = id.clone();
+            move |s: &mut App, tx: &mut Tx| open(s, &id, tx)
+        })
+        .children(needs.then(|| el().key("edge").absolute(0.0, 0.0).w(2.0).h_full().fill(p.warning).a11y_hidden()))
+        .child(el().size(16.0, 16.0).a11y_hidden().child(crate::icons::badge_at(s, p, project, context, 16.0)));
+    let clock = time.map(|time| row().w(40.0).child(spacer()).child(text(time).font(CLOCK).color(p.faint)));
+    if !activity.live() {
+        let viewed = item.info.is_some_and(|info| !info.unread());
+        let ink = if viewed && activity == Activity::Completed { p.faint } else { activity.ink(p) };
+        let result = match activity {
+            Activity::Completed => format!("✓ {}", summary.map_or("Done", |summary| summary.text.as_str())),
+            _ => activity.title().to_uppercase(),
+        };
+        return base
+            .child(text(context.to_owned()).font(STEP).color(p.muted).w(116.0).truncate_fade())
+            .child(
+                text(title)
+                    .font(SMALL)
+                    .color(if viewed { p.muted } else { p.text })
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .truncate_fade(),
+            )
+            .child(text(result).font(STEP).color(ink).shrink().min_w(0.0).truncate_fade())
+            .children(clock);
+    }
+    let words = col()
+        .min_w(0.0)
+        .grow(1.0)
+        .shrink()
+        .gap(3.0)
         .child(
-            col()
-                .min_w(0.0)
-                .grow(1.0)
-                .shrink()
-                .gap(1.0)
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(8.0)
-                        .child(
-                            text(context.to_owned())
-                                .font(SMALL)
-                                .color(p.muted)
-                                .grow(1.0)
-                                .shrink()
-                                .min_w(0.0)
-                                .truncate_fade(),
-                        )
-                        .children(time.map(|time| text(time).font(CLOCK).color(p.faint))),
-                )
-                .child(text(title).font(UI_MED).color(p.text).truncate_fade())
-                .children((activity != Activity::Completed || summary.is_some()).then(|| {
-                    let trace = super::trace(s, crate::servers::runtime::active(s), id_for_trace)
-                        .and_then(|trace| super::trace_view(p, &trace, activity.live()));
-                    row().w_full().center_y().gap(8.0)
-                        .child(text(detail.to_owned())
-                            .font(SMALL)
-                            .color(if summary.is_some() { p.muted } else { ink })
-                            .grow(1.0).shrink().min_w(0.0)
-                            .truncate_fade())
-                        .children(trace)
-                })),
+            row()
+                .w_full()
+                .center_y()
+                .gap(10.0)
+                .child(text(context.to_owned()).font(STEP).color(p.muted).shrink().min_w(0.0).truncate_fade())
+                .child(text(title).font(UI_MED).color(p.text).grow(1.0).shrink().min_w(0.0).truncate_fade()),
         )
+        .child(text(detail).font(STEP).color(if needs { p.warning } else { p.muted }).w_full().truncate_fade());
+    let trace = (!needs)
+        .then(|| super::trace(s, crate::servers::runtime::active(s), item.id).and_then(|trace| super::trace_view(p, &trace, true)))
+        .flatten();
+    let allow = match request {
+        Some(Pending::Permission { id: rid, automation: None, .. }) => Some(allow_once(p, rid)),
+        _ => None,
+    };
+    let open_key = needs.then(|| {
+        row()
+            .key(format!("activity-open-{id}"))
+            .role("button")
+            .label_static("Open")
+            .h(26.0)
+            .px(10.0)
+            .gap(8.0)
+            .center_y()
+            .border(1.0, p.border)
+            .focus_inset(p)
+            .hover(p.hover)
+            .press(p.pressed)
+            .preserve_focus_on_press(true)
+            .on_press(move |s: &mut App, tx: &mut Tx| open(s, &id, tx))
+            .child(text("Open").font(STEP).color(p.text))
+            .child(text("⏎").font(STEP).color(p.faint))
+    });
+    base.child(words).children(trace).children(allow).children(open_key).children(clock)
+}
+
+/// The Needs you row's own answer to permission `rid`, as the permission dock's Allow once is.
+/// Its face is cut as a whole shape, since the row's fill behind it changes as it's hovered and
+/// selected, so it has no hover fill of its own to paint a square corner under the cut.
+fn allow_once(p: &Pal, rid: &str) -> El {
+    const W: f32 = 86.0;
+    let rid = rid.to_owned();
+    let label = opencode_i18n::t!("ui.permission.allowOnce");
+    row()
+        .key(format!("activity-allow-{rid}"))
+        .role("button")
+        .label(label.to_string())
+        .size(W, 26.0)
+        .center()
+        .focus_inset(p)
+        .shape(opencode_ui::chassis::chamfered([W, 26.0], p.q.submit))
+        .preserve_focus_on_press(true)
+        .on_press(move |s: &mut App, tx: &mut Tx| {
+            s.reply_permission(&rid, "once");
+            tx.instant();
+        })
+        .child(text(label.to_string()).font(STEP).color(p.q.submit_text).truncate_fade())
+}
+
+/// The header's gauge: a segment per live run, the waiting ones first in the warning ink.
+fn gauge(p: &Pal, waiting: usize, working: usize) -> El {
+    let cells = (0..waiting).map(|_| p.warning).chain((0..working).map(|_| p.signal)).take(GAUGE);
+    row().key("activity-gauge").gap(2.0).center_y().a11y_hidden().children(cells.map(|ink| el().size(10.0, 8.0).fill(ink)))
+}
+
+fn heading(p: &Pal, group: Group, count: usize) -> El {
+    let (title, ink, count) = match group {
+        Group::Attention => ("NEEDS YOU", p.warning, format!("{count:02}")),
+        Group::Working => ("WORKING", p.signal, format!("{count:02}")),
+        Group::Recent => ("RECENT", p.faint, "24H".to_owned()),
+    };
+    row()
+        .px(16.0)
+        .pt(14.0)
+        .pb(6.0)
+        .gap(10.0)
+        .child(text(title).font(CAPTION).color(ink))
+        .child(text(count).font(CAPTION).color(p.faint))
+}
+
+fn footer(s: &App, p: &Pal) -> El {
+    let hint = |key: &'static str, word: &'static str| {
+        row().gap(6.0).center_y().child(text(key).font(CAPTION).color(p.text)).child(text(word).font(CAPTION).color(p.faint))
+    };
+    row()
+        .key("activity-keys")
+        .w_full()
+        .h(FOOTER_H)
+        .px(16.0)
+        .gap(18.0)
+        .center_y()
+        .a11y_hidden()
+        .child(hint("↑↓", "MOVE"))
+        .child(hint("⏎", "OPEN"))
+        .child(hint("ESC", "BACK TO WORK"))
+        .child(spacer())
+        .child(text(keys(s).concat()).font(CAPTION).color(p.faint))
 }
 
 pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     let Center::Open { selected, .. } = s.kernel.slots.get(&CENTER) else { return vec![] };
     let p = &crate::palette::pal(s.dark(cx));
     let items = entries(s);
-    let live = items.iter().filter(|i| i.activity.live()).count();
+    let count = |group| items.iter().filter(|i| i.group == group).count();
+    let (waiting, working) = (count(Group::Attention), count(Group::Working));
     let selected = index(&items, selected);
-    let mut list = col().w_full().gap(2.0).role("listbox").label_static("Agent activity");
+    let mut list = col().w_full().pb(6.0).role("listbox").label_static("Agent activity");
     if items.is_empty() {
         list = list.child(
             col()
                 .w_full()
-                .py(26.0)
+                .py(30.0)
                 .gap(5.0)
                 .center()
                 .child(icon(&SIGNAL, 21.0).color(p.icon_faint))
@@ -362,51 +477,59 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     }
     for (idx, item) in items.iter().enumerate() {
         if idx == 0 || items[idx - 1].group != item.group {
-            let (heading, ink) = match item.group {
-                Group::Attention => ("NEEDS YOU", p.warning),
-                Group::Working => ("WORKING", p.signal),
-                Group::Recent => ("RECENT", p.faint),
-            };
-            list = list.child(text(heading).font(CAPTION).color(ink).px(10.0).pt(9.0).pb(3.0));
+            list = list.child(heading(p, item.group, count(item.group)));
         }
         list = list.child(item_row(s, p, item, idx == selected));
     }
-    let window = rune::memo::layout_with("window", |r| (r[2], r[3])).unwrap_or((420.0, 720.0));
-    let viewport = col().w_full().max_h((window.1 - 150.0).clamp(96.0, 480.0)).shrink().min_h(0.0);
-    let footer = s.shows_sidebar() && *s.sidebar_open;
-    let (anchor, side) = if footer { ("activity-footer", Side::Top) } else { ("activity-header", Side::Bottom) };
+    let window = rune::memo::layout_with("window", |r| (r[2], r[3])).unwrap_or((1280.0, 800.0));
+    let width = (window.0 - 48.0).clamp(300.0, 720.0);
+    let top = (window.1 * 0.11).clamp(24.0, 96.0);
+    let viewport = col()
+        .w_full()
+        .max_h((window.1 - top - HEADER_H - FOOTER_H - 48.0).clamp(96.0, 560.0))
+        .shrink()
+        .min_h(0.0);
+    let live = waiting + working;
+    let header = row()
+        .key("activity-header-bar")
+        .w_full()
+        .h(HEADER_H)
+        .px(16.0)
+        .gap(14.0)
+        .center_y()
+        .shape(opencode_ui::chassis::chamfered_ring([width, HEADER_H], p.bg_base, p.border))
+        .child(text("ACTIVITY").font(CAPTION).color(p.text))
+        .children((live > 0).then(|| gauge(p, waiting, working)))
+        .child(text(format!("{live} LIVE")).font(STEP).color(if live > 0 { p.text } else { p.faint }))
+        .children((waiting > 0).then(|| text(format!("· {waiting} WAITING")).font(STEP).color(p.warning)));
+    // The body carries the outline on from the header: its sides and its bottom.
+    let body = col().w_full().px(1.0).pb(1.0).fill(p.border).child(
+        col()
+            .w_full()
+            .fill(p.bg_base)
+            .child(el().h(1.0).w_full().fill(p.border_muted))
+            .child(session_view::scroller::scroller(LIST).build::<App>(p, viewport, list))
+            .child(el().h(1.0).w_full().fill(p.border_muted))
+            .child(footer(s, p)),
+    );
     let panel = col()
         .key(PANEL)
-        .role("group")
+        .role("dialog")
         .label_static("Activity")
         .focusable(true)
-        .anchored(anchor, side, Align::Start, 6.0)
-        .w((window.0 - 24.0).clamp(220.0, 348.0))
-        .padding(6.0)
-        .radius(4.0)
-        .fill(p.bg_base)
-        .border(1.0, p.border_muted)
-        .elevate(p.floating)
+        .absolute((window.0 - width) / 2.0, top)
+        .w(width)
         .on_key(key)
         .on_press(|_: &mut App| {})
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .px(10.0)
-                .h(36.0)
-                .child(text("ACTIVITY").font(CAPTION).color(p.text))
-                .child(spacer())
-                .child(text(format!("{live} live")).font(TELEMETRY).color(if live > 0 { p.signal } else { p.faint })),
-        )
-        .child(el().h(1.0).w_full().fill(p.border_muted))
-        .child(session_view::scroller::scroller(LIST).build::<App>(p, viewport, list));
+        .child(header)
+        .child(body);
     let dismiss = el()
         .key("activity-dismiss")
         .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
+        .fill(p.scrim)
         .preserve_focus_on_press(true)
         .on_press(close);
     vec![dismiss, panel]
