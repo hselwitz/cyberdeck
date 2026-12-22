@@ -13,24 +13,37 @@
   <a href="cyberdeck/architecture.md">Architecture</a>
 </p>
 
-[![Cyberdeck in Graphite dark mode. The conversation sits beside the Rust diff for the Activity shortcut, with three files selected for commit and two other changes unchecked.](cyberdeck/readme/workspace.png)](cyberdeck/readme/workspace.png)
+[![Cyberdeck in Graphite dark mode. The conversation sits beside the Rust diff for the Activity shortcut, with three files selected for commit and two other changes unchecked. The sidebar shows an agent in another project waiting for permission.](cyberdeck/readme/workspace.png)](cyberdeck/readme/workspace.png)
 
-*Cyberdeck building Cyberdeck. This demo selects just the three files that add the Activity shortcut.*
+*Cyberdeck building Cyberdeck, in a staged demo. This review selects just the three files that add the Activity shortcut.*
 
-## One shortcut, every project
+## See what the agent changed, right in the code
 
-Press **⌘⇧I** or click the live count in the status bar to open [Activity](CYBERDECK.md#live-activity). Approvals and questions come first. Below them, follow each agent’s current action, elapsed time, and recent tool calls. Press **Return** to jump into a session or **Escape** to get back to your code.
+Open a file and marks beside the line numbers show what differs from your last commit. Teal is the agent in this conversation. Gray is everything else, including you. Click a mark to see the old lines and **Undo** just that change, or press **⌥⌘↓** to jump to the next one.
 
-[![The Activity panel centered over Home. Tidepool needs approval, TBot is searching code, Moonrise is running tests, and Cyberdeck is editing its theme.](cyberdeck/readme/activity.png)](cyberdeck/readme/activity.png)
+[![A Rust file open beside the conversation that changed it. A teal mark on line 62 is open, showing the line as it was before the agent's change and an Undo button.](cyberdeck/readme/workbench.png)](cyberdeck/readme/workbench.png)
 
-The sidebar shows sessions for the current project. Search **Home** to find work across projects and standalone tasks. When you’re in another app, click a [macOS notification](CYBERDECK.md#macos-notifications) to open the conversation.
+Click in the text and [start typing](CYBERDECK.md#editing-and-review). Changes save as you go. If an agent edits the same file, its work appears around your cursor, and unsaved typing is never overwritten.
+
+## Answer every agent from one place
+
+Press **⌘⇧I** or click the live count in the status bar to open [Activity](CYBERDECK.md#live-activity). Approvals and questions come first, with the command in view. Press **A** to allow it once or **D** to deny it. Below them, follow each agent’s current action, elapsed time, and recent tool calls.
+
+[![The Activity panel over a finished session. Tidepool asks to run a command, with buttons to allow or deny it. TBot is searching code, Moonrise is running tests, and Cyberdeck is checking code.](cyberdeck/readme/activity.png)](cyberdeck/readme/activity.png)
+
+Press **⌘⇧J** to go straight to the next waiting agent. When you’re in another app, click a [macOS notification](CYBERDECK.md#macos-notifications) to open the conversation.
+
+## Start anything from Home
+
+**Home** shows your tasks beside your projects, and which agents are working or need you. Ask for something and it gets a folder of its own, or pick a project to work there. Requests that need you open in place.
+
+[![Home. A box to start work sits above three finished tasks. Four projects are listed on the right, and Tidepool is waiting for permission to run a command.](cyberdeck/readme/home.png)](cyberdeck/readme/home.png)
 
 ## From prompt to commit
 
-- **Start in the right place.** Use the [right workbench](CYBERDECK.md#right-workbench) to browse files, search code (⌥⌘F), or open a terminal before sending a prompt. Pick a worktree for a new session (⌘T), or start a **Standalone task** in a fresh folder.
-- **Edit alongside the agent.** Press ⌘P to open a local file and choose **Edit**. When an agent reports an edit to [the same file](CYBERDECK.md#working-in-the-same-file), Cyberdeck marks it in the file tree and pauses autosave. You can keep typing while the agent works.
-- **Check the diff.** Click **Review** on the **Changed files** card to open the Git workbench at the first file. Compare edits side by side or inline and undo individual unstaged blocks.
-- **Commit one session at a time.** [Changes](CYBERDECK.md#git-in-the-workbench) shows the whole checkout by default and preselects edits it can match to the session. Check individual blocks or files, write or generate a message in the commit bar, then choose **Commit** to save it locally.
+- **Find your way around.** Use the [right workbench](CYBERDECK.md#right-workbench) to browse files, open one by name (⌘P), search code (⌥⌘F), or open a terminal before sending a prompt. Pick a worktree for a new session (⌘T).
+- **Check the diff.** Click **Review** on the **Changed files** card to open the diff at its first file. Compare edits side by side or inline and undo individual unstaged blocks.
+- **Commit one session at a time.** [Changes](CYBERDECK.md#git-in-the-workbench) shows the whole checkout and preselects edits it can match to the session. Check individual blocks or files, write or generate a message, then choose **Commit** to save it locally.
 
 ## Build and launch
 

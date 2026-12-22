@@ -22,8 +22,6 @@ Cyberdeck routes `generate_image` through the Codex CLI bundled with ChatGPT for
 
 Click **Files** at the top right to browse the project. Click a folder to expand it, click a file to preview it, or double-click to keep it open. Editing it also keeps the tab. Closing the last file in an otherwise empty workbench returns to the tree.
 
-![The Activity shortcut session beside a Rust source preview and the pinned Cyberdeck file tree](cyberdeck/readme/workbench.png)
-
 - **Files** toggles the navigator beside an open document. Pin it to keep it open as you select files. Drag its inner edge to resize it. Cyberdeck remembers the pin per checkout. In a compact workbench the tree fills the pane until you choose a file or press Escape. Widen the workbench to see a pinned tree again.
 - **Filter files** narrows the tree by filename. Use the magnifying glass above the filter or press ⌘P for quick open. The refresh button reloads the tree. Local workspaces remember expanded folders and source scroll positions.
 - **Find in files** (⌥⌘F) is the magnifying glass next to **Files**. Enter text and press Return to search the local workspace. Select a result to jump to its line. Reopen Find in files to return to your results. Search uses macOS Git with case-insensitive literal matching, standard ignore rules, a 100-line limit and a 4 MiB output limit. Searches stay local and do not attach files to a prompt.
@@ -31,7 +29,16 @@ Click **Files** at the top right to browse the project. Click a folder to expand
 
 ## Editing and review
 
-Open a local code file and click in the text to start typing there. The editor keeps your place, colors and wrapping, matches brackets, follows the file's indentation, and places extra cursors with ⌘-click. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). Press **Esc** or choose **Done** to go back to reading, where you can select text and comment on lines. ⌘F searches from either one. Files with a rendered view, such as Markdown, keep **Preview** and **Edit** buttons. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works while reading and editing. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
+Open a local code file and click in the text to start typing there. The editor keeps your place, colors and wrapping, matches brackets, follows the file's indentation, and places extra cursors with ⌘-click. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). Press **Esc** or choose **Done** to go back to reading, where you can select text and comment on lines. ⌘F searches from either one. Files with a rendered view, such as Markdown, keep **Preview** and **Edit** buttons. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works while reading and editing. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and tasks. Links and Git metadata are protected. When an agent changes the file and all your typing is saved, the editor takes the change in and keeps your cursor on the same text; ⌘Z undoes it like any edit. If you have unsaved typing, autosave pauses instead. Copy your pending text before choosing **Discard edits and reload** or quitting.
+
+Marks beside the line numbers show what differs from the last commit, while reading and while editing. A bar marks lines that were added or changed. A dot marks a place where lines were removed. Teal means the agent in this conversation made the change with its edit tools; gray is everything else, including your typing, shell commands and other conversations. An agent's change turns gray when you edit it.
+
+![A Rust file open beside the conversation that changed it. A teal mark on line 62 is open, showing the line as it was before the agent's change and an Undo button.](cyberdeck/readme/workbench.png)
+
+- Click a mark to see the lines as they were. In the editor, a click on the marked line's number works too. **Undo** restores that change alone. In the editor, ⌘Z brings it back. While reading, choose **Put it back** before you close the popup.
+- Staged changes show **Staged** instead of **Undo**. Undo also waits while an agent is editing the file or while saving is paused.
+- Press ⌥⌘↓ or ⌥⌘↑, or use the arrows in the toolbar, to go to the next or previous change. After the last change it starts again at the first.
+- New files that Git doesn't track yet have no marks. Use **View diff** or **Changes** to review a whole file.
 
 Click **Changes** beside Terminal to review the checkout, even before sending a prompt. Its number is the count of changed files. The panel opens on the first text file this conversation changed, or on the first in the list when it changed none. In a conversation, **Review** on the **Changed files** card opens the first reported file. If the card is hidden, enable **Settings → Timeline → Changed files**. **View diff** in a file tab opens the same review. In a narrow pane this button reads **Diff**. Changes updates automatically while open. Finishing a run keeps your current tab in place.
 
