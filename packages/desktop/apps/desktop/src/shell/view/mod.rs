@@ -18,6 +18,7 @@ use crate::pickers::Kind;
 
 mod chrome;
 mod composer;
+mod dots;
 mod draft;
 pub(crate) mod graphite;
 #[cfg(not(target_arch = "wasm32"))]

@@ -400,6 +400,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
             }
             tx.live_only();
         })
+        .children(with_header.then(|| super::dots::margins(p, session_view::style::dock_w())))
         .children(narrow_find)
         .child(timeline_stack)
         .children(displayed.filter(|_| with_header && !s.narrow() && !loading && !opening_inert)

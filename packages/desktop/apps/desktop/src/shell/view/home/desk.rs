@@ -121,7 +121,7 @@ pub(super) fn page(s: &App, p: &Pal, tier: Tier, [panel_w, panel_h]: [f32; 2]) -
         let (side, gap) = if roomy { (80.0, 64.0) } else { (48.0, 40.0) };
         let (outer, inner) = if roomy { (56.0, 48.0) } else { (32.0, 32.0) };
         row().key("desk").w_full().grow(1.0).min_h(0.0)
-            .child(column(s, p, "home", p.bg_base, Some(graphite::grid(p)), col().w_full().items_center().child(left([56.0, gap, 48.0, side]))).grow(1.0).w(0.0))
+            .child(column(s, p, "home", p.bg_base, Some(dots::grid(p)), col().w_full().items_center().child(left([56.0, gap, 48.0, side]))).grow(1.0).w(0.0))
             .child(
                 column(s, p, "home-projects-scroll", p.bg_deep, None, col().w_full().pt(48.0).pb(48.0).pl(inner).pr(outer).child(project_rows::view(s, p, &snap, p.bg_deep, right_w - inner - outer)))
                     .w(right_w)
@@ -133,7 +133,7 @@ pub(super) fn page(s: &App, p: &Pal, tier: Tier, [panel_w, panel_h]: [f32; 2]) -
         let stack = col().w_full().items_center()
             .child(left([tier.pick(20.0, 40.0), side, 0.0, side]))
             .child(col().w_full().max_w(LEFT_MAX + 2.0 * side).px(side).pt(28.0).pb(48.0).child(project_rows::view(s, p, &snap, p.bg_base, inner_w)));
-        col().key("desk").w_full().grow(1.0).min_h(0.0).child(column(s, p, "home", p.bg_base, Some(graphite::grid(p)), stack).grow(1.0))
+        col().key("desk").w_full().grow(1.0).min_h(0.0).child(column(s, p, "home", p.bg_base, Some(dots::grid(p)), stack).grow(1.0))
     };
     around(s, p, body)
 }
@@ -163,7 +163,7 @@ fn first(s: &App, p: &Pal, tier: Tier, panel_h: f32) -> El {
                 .child(text("Have a folder to work in?").font(WORD).color(p.muted))
                 .child(add)));
     col().key("desk").w_full().grow(1.0).min_h(0.0)
-        .child(column(s, p, "home", p.bg_base, Some(graphite::grid(p)), content).grow(1.0))
+        .child(column(s, p, "home", p.bg_base, Some(dots::grid(p)), content).grow(1.0))
 }
 
 /// What every version of the page has: its heading for a screen reader, its tip and its drop target.

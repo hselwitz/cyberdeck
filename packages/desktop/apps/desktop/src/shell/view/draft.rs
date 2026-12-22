@@ -193,6 +193,10 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         _ => Vec::new(),
     };
     let after = crate::plugin_host::draft_composer_after_slots(s, p);
+    let readout = (panel_h > 510.0 && width > 450.0 && !missing && !egg).then(|| super::graphite::readout(s, p)).flatten();
+    // Where the row under an empty message box ends: 200 below the heading's top, and 66 more
+    // with the readout.
+    let composer_end = above_h.map_or(f32::MAX, |above| 48.0 + above + if readout.is_some() { 266.0 } else { 200.0 });
     let content = col()
         .key("draft-content")
         .w_full()
@@ -209,7 +213,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             let before = crate::plugin_host::composer_before_slots(s, p, true);
             (!before.is_empty()).then(|| col().key("plugin-composer-before").w_full().mt(16.0).mb(-20.0).gap(6.0).children(before))
         })
-        .children((panel_h > 510.0 && width > 450.0 && !missing && !egg).then(|| super::graphite::readout(s, p)).flatten().map(|readout| readout.mt(24.0)))
+        .children(readout.map(|readout| readout.mt(24.0)))
         .child(wrap)
         .children((panel_h > 510.0 && width > 390.0 && !missing && !egg).then(|| super::graphite::start(s, p, panel_h)))
         .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)));
@@ -224,7 +228,9 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
         .grow(1.0)
         .w_full()
         .children(crate::speech::listening(s).then(draft_heading))
-        .children((!egg).then(|| super::graphite::grid(p)));
+        .children((!egg).then(|| super::dots::grid(p)))
+        .children(s.draft_project().filter(|_| !egg && !missing && !opencode_kit::path::is_scratch(s.draft_dir()))
+            .and_then(|project| super::dots::icon(s, p, project, (width, draft_h.unwrap_or(0.0)), composer_end)));
     #[cfg(not(target_arch = "wasm32"))]
     let root = root.children(crate::egg::view::under(s).into_iter().flatten());
     let root = root

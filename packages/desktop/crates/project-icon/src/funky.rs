@@ -19,7 +19,7 @@ fn c(hex: &str) -> Rgb {
     [c.r, c.g, c.b]
 }
 
-fn color(hex: &str) -> Color {
+pub(crate) fn color(hex: &str) -> Color {
     rune::color::hex(&format!("#{hex}")).unwrap_or(Color::TRANSPARENT)
 }
 
@@ -47,6 +47,32 @@ pub(crate) fn pop_ink() -> (Color, Color) {
     (color(CREAM), color(INK))
 }
 
+/// One cell of the pixel mark's 5×5 sprite.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Cell {
+    Off,
+    On,
+    /// A second colour: the sprite's eyes.
+    Eye(&'static str),
+}
+
+/// The pixel mark's own colour, behind its sprite.
+pub(crate) fn sprite_hue(h: u64) -> &'static str { HUES[deep(h, 0)] }
+
+/// The mirrored 5×5 sprite of the pixel mark seeded by `h`.
+pub(crate) fn sprite(h: u64, x: u32, y: u32) -> Cell {
+    let col = if x > 2 { 4 - x } else { x };
+    let mut bits = (h >> 20) as u32 & 0x7fff;
+    if !(6..=11).contains(&bits.count_ones()) {
+        bits = (bits ^ 0b101_010_111_010_101) | 0b000_010_000_000_010;
+    }
+    if bits >> (y * 3 + col) & 1 == 0 {
+        return Cell::Off;
+    }
+    let eye = y == 1 + (h >> 40 & 1) as u32 && col == (h >> 41 & 1) as u32;
+    if eye { Cell::Eye(HUES[(deep(h, 0) + 2 + (h >> 44) as usize % 3) % 10]) } else { Cell::On }
+}
+
 pub(crate) fn draw(style: Style, seed: &str, size_pt: f32, px: u32) -> Vec<u8> {
     let h = hash(seed);
     let pt = 1.0 / size_pt;
@@ -55,7 +81,7 @@ pub(crate) fn draw(style: Style, seed: &str, size_pt: f32, px: u32) -> Vec<u8> {
     let shade = |u: f32, v: f32| -> [f32; 4] {
         match style {
             Style::Pixel => {
-                let bg = c(HUES[deep(h, 0)]);
+                let bg = c(sprite_hue(h));
                 // Whole device pixels per cell, so the sprite stays crisp at 16 pt.
                 let cell = (pxf * 0.74 / 5.0).floor().max(1.0);
                 let off = ((pxf - cell * 5.0) / 2.0).round();
@@ -63,18 +89,12 @@ pub(crate) fn draw(style: Style, seed: &str, size_pt: f32, px: u32) -> Vec<u8> {
                 if !(0.0..5.0).contains(&gx) || !(0.0..5.0).contains(&gy) {
                     return [bg[0], bg[1], bg[2], 1.0];
                 }
-                let (cx, cy) = (gx as u32, gy as u32);
-                let col = if cx > 2 { 4 - cx } else { cx };
-                let mut bits = (h >> 20) as u32 & 0x7fff;
-                if !(6..=11).contains(&bits.count_ones()) {
-                    bits = (bits ^ 0b101_010_111_010_101) | 0b000_010_000_000_010;
-                }
-                let on = bits >> (cy * 3 + col) & 1 == 1;
-                // A few cells in a second colour: the sprite's eyes.
-                let eye = on && cy == 1 + (h >> 40 & 1) as u32 && col == (h >> 41 & 1) as u32;
-                let ink = if eye { c(HUES[(deep(h, 0) + 2 + (h >> 44) as usize % 3) % 10]) } else { c(CREAM) };
-                let col = if on { ink } else { bg };
-                [col[0], col[1], col[2], 1.0]
+                let ink = match sprite(h, gx as u32, gy as u32) {
+                    Cell::Off => bg,
+                    Cell::On => c(CREAM),
+                    Cell::Eye(hue) => c(hue),
+                };
+                [ink[0], ink[1], ink[2], 1.0]
             }
             Style::Sticker => {
                 let (a, _) = pair(h);

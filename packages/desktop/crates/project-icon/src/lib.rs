@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 mod bytes;
+mod dots;
 mod find;
 mod finish;
 mod funky;
@@ -42,6 +43,7 @@ use find::{Data, Key};
 #[cfg(not(target_arch = "wasm32"))]
 use pixels::Buf;
 use pixels::RgbaImage;
+pub use dots::DotRun;
 pub use finish::Finish;
 pub use keycap::shortcut;
 pub use styles::{Family, Look, Style};

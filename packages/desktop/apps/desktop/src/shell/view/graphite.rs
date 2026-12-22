@@ -332,27 +332,6 @@ pub(super) fn readout(s: &App, p: &Pal) -> Option<El> {
         })))
 }
 
-thread_local! {
-    /// One 16 pt cell of the ready grid at 2×: a 2 px dot in its top-left corner, alpha only.
-    static GRID: rune::Pixels = {
-        let mut rgba = vec![0u8; 32 * 32 * 4];
-        for (x, y) in [(0usize, 0usize), (1, 0), (0, 1), (1, 1)] {
-            rgba[(y * 32 + x) * 4..][..4].copy_from_slice(&[255, 255, 255, 255]);
-        }
-        rune::Pixels::from_rgba(32, 32, rgba)
-    };
-}
-
-/// The new-session page's faint dot grid, behind everything on it.
-pub(super) fn grid(p: &Pal) -> El {
-    GRID.with(|tile| {
-        el().key("deck-grid").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .pixels_tile(tile, [16.0, 16.0])
-            .pixels_tint(p.text.alpha(if p.dark { 0.24 } else { 0.22 }))
-            .inert().a11y_hidden()
-    })
-}
-
 pub(super) fn run_summary(s: &App, p: &Pal, id: &str) -> Option<El> {
     if s.active_session_id() != Some(id) || s.busy(id) { return None; }
     let info = s.session_untracked(id)?;

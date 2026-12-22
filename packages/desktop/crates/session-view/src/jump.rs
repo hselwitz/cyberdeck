@@ -542,13 +542,11 @@ pub fn timeline_scroll_with_top<S: TimelineHost>(
     // then return to the fixed overlay so scrolling can reuse the retained layer.
     let landing = fade_top && matches!(*s.media_store().header_fade, crate::images::viewer::HeaderFade::ImageLanding);
     let top_fade = (fade_top && !landing).then(|| {
-        el().key("timeline-top-fade")
+        column_fade(|fade| fade.linear_gradient(std::f32::consts::PI, [(0.0, p.bg_base), (1.0, p.bg_base.alpha(0.0))]))
+            .key("timeline-top-fade")
             .transition(rune::Transition::none())
             .pin(Some(10.0), Some(top), Some(10.0), None)
             .h(TOP_FADE_HEIGHT)
-            .linear_gradient(std::f32::consts::PI, [(0.0, p.bg_base), (1.0, p.bg_base.alpha(0.0))])
-            .inert()
-            .a11y_hidden()
     });
     // The floating controls cover only their own footprints. The fade ends
     // at the composer, independent of which controls are currently visible.
@@ -561,12 +559,10 @@ pub fn timeline_scroll_with_top<S: TimelineHost>(
             (0.75, bg.alpha(0.16)),
             (1.0, bg.alpha(0.0)),
         ];
-        el().key("timeline-bottom-fade")
+        column_fade(|fade| fade.linear_gradient(0.0, stops))
+            .key("timeline-bottom-fade")
             .pin(Some(10.0), None, Some(10.0), Some(0.0))
             .h(edge)
-            .linear_gradient(0.0, stops)
-            .inert()
-            .a11y_hidden()
     });
     // Matched images inherit the stage clip as they lift and land. Keep the scrollport
     // full-height so its header spacer, scroll anchors and scrollbar stay in place.
@@ -585,10 +581,15 @@ pub fn timeline_scroll_with_top<S: TimelineHost>(
         .shrink()
         .min_h(0.0)
         .w_full()
-        .fill(p.bg_base)
         .clip_soft(0.0);
     let fade = if top > 0.0 { fade.corners([10.0, 10.0, 0.0, 0.0]) } else { fade };
     fade.child(stage).children(top_fade).children(bottom_fade)
+}
+
+/// A fade over the text's column alone, so what the host draws behind its margins stays whole.
+fn column_fade(paint: impl FnOnce(El) -> El) -> El {
+    row().justify_center().inert().a11y_hidden()
+        .child(paint(el().w_full().max_w(crate::style::dock_w()).h_full()))
 }
 
 /// The timeline `scroll` with the button and the `pills` (the subagent capsule, the todo pill)
