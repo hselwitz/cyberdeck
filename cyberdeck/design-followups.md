@@ -21,7 +21,8 @@ The grouped list appears only when the panel shows every change, the session tou
 
 ## Elsewhere
 
-- **Home.** Rows are sparse: a title, a project and a time. It could show what each session changed and what is waiting, as Activity does.
+- **Tasks.** Every task makes a folder, even one that never writes a file, and nothing cleans them up. The sidebar has no list of tasks while a project is open.
+- **Home.** With several servers connected, Projects falls back to the older grouped list, and Tasks shows only the current server. Neither has been tried live.
 - **Piped commands.** A permission for `curl … | jq …` arrives as separate resources, so the card and Activity show two lines with no pipe between them. The request itself would have to carry the original command.
 
 - **Graphite light theme.** It hasn't had a full pass since the dark-mode work. Check its panels, the commit bar and the transcript cards against the Cyberdeck theme.

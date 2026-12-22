@@ -28,7 +28,7 @@ Review lockfiles, Rust and Bun pins, the CLI version in build.sh, theme defaults
 
 ## Live awareness
 
-The desktop’s `shell/activity` module projects existing session metadata, pending requests, execution events and job state into the sidebar, session header and Activity popover. Requests take precedence over work. The global count folds running descendants into their root session on the selected service. Project and standalone filters apply separately to navigation and search.
+The desktop’s `shell/activity` module projects existing session metadata, pending requests, execution events and job state into the sidebar, session header and Activity popover. Requests take precedence over work. Home’s front page is `shell/view/home/desk`. It answers requests with the same view as Activity, and `desk/facts.rs` reads each task’s last words, newest file and each checkout’s uncommitted count while Home is on screen. The global count folds running descendants into their root session on the selected service. Project and task filters apply separately to navigation and search.
 
 The event handler retains at most 128 in-flight actions per window. It pairs tool names with arguments by service, session and call ID, keeping a display label, tool category and up to 64 checkout-relative file targets per action. Execution boundaries and disconnects clear stale detail. A run already in progress can show “Working” until another event supplies detail. The existing one-time request reads on connection also cover running families with the sidebar hidden.
 

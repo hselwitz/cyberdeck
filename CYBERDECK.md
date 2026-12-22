@@ -7,8 +7,8 @@ Native Apple Silicon development build, based on [OpenCode v2.6.4](https://githu
 Click the project name or **Open project** in the window header. Select a local folder or choose **Add project**. Files, code search and the terminal work before you send a message. Opening or switching projects leaves session history unchanged. Unsent work appears under Drafts. The first send starts the conversation. Select the sidebar layout in Settings → Preferences if you use horizontal tabs.
 
 - **Layout** — Drag either divider to resize. Use the top-left sidebar button (⌘⇧B) or the top-right workbench button (⌘⇧R) to hide and reopen each pane.
-- **Standalone task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Hover over the project name for the full path. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use the left sidebar to resume previous conversations.
-- **New session** (⌘T) starts a conversation in the current project. The left sidebar keeps your conversations in view while you browse files. Use its magnifying glass (⇧⌘F) to search sessions. Home, Automations and Settings are beside Standalone task in the footer.
+- **New task** opens a blank composer with its own persistent folder in `~/Library/Application Support/Cyberdeck/data/opencode/scratch/`. Hover over the project name for the full path. Each click creates a folder, even if you never send a message. This sets the working directory and does not sandbox the agent. Use the left sidebar to resume previous conversations.
+- **New session** (⌘T) starts a conversation in the current project. The left sidebar keeps your conversations in view while you browse files. Use its magnifying glass (⇧⌘F) to search sessions. Home, Automations and Settings are beside New task in the footer.
 
 ## Image generation
 
@@ -31,7 +31,7 @@ Click **Files** at the top right to browse the project. Click a folder to expand
 
 ## Editing and review
 
-Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works in both Preview and Edit. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and standalone tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
+Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works in both Preview and Edit. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
 
 Click **Changes** beside Terminal to review the checkout, even before sending a prompt. Its number is the count of changed files. The panel opens on the first text file this conversation changed, or on the first in the list when it changed none. In a conversation, **Review** on the **Changed files** card opens the first reported file. If the card is hidden, enable **Settings → Timeline → Changed files**. **View diff** in a file tab opens the same review. In a narrow pane this button reads **Diff**. Changes updates automatically while open. Finishing a run keeps your current tab in place.
 
@@ -77,7 +77,7 @@ Press ⌘⇧J anywhere to go straight to the next waiting agent. The sidebar lis
 
 The count includes these waiting sessions. **Working** shows the current action and elapsed time when available. A session with several subagents counts once. **Recent** keeps up to eight results from the past 24 hours on the connected service.
 
-In the conversation list, amber means input is needed and a pulsing teal dot means work is in progress. An unread success is green, a failure is red and an interrupted run is muted. Viewing the result clears its unread marker. A quiet row has no activity indicator. When a standalone task is open, the sidebar and session search show standalone tasks together.
+In the conversation list, amber means input is needed and a pulsing teal dot means work is in progress. An unread success is green, a failure is red and an interrupted run is muted. Viewing the result clears its unread marker. A quiet row has no activity indicator. When a task is open, the sidebar and session search show tasks together.
 
 The current action can name a file, test run, build, Git inspection or code search. After a successful run, Activity and the area above the prompt can show the files changed and counts of successful tools. In a local Git checkout, **View changes** opens the current Git diff at the first reported file. If the file falls outside **This session**, Cyberdeck shows all changes so you can see the requested file.
 
@@ -91,7 +91,13 @@ Disable **Message previews** to hide response text, error details and request ch
 
 ## Graphite workspace
 
-Open **Home** to search sessions across projects. Pick a project on the left to filter the list, or **All projects** to clear the filter. With the sidebar collapsed, the project list moves into Home or into the search field on smaller screens. Inside a workspace, the sidebar and session search stay scoped to the project. Command-O searches projects and sessions.
+**Home** has a box to start work, your tasks and your projects. The sidebar stays hidden there. Click **Cyberdeck** in the title bar to go back to where you were. Until you have a task or a project, Home shows only the box and **Add project**.
+
+- **Start.** Type and press Return to start a task, which gets a folder of its own outside your projects. Use the menu under the box to start in a project instead. **Add files** and **Options** open the full composer with your words in it.
+- **Tasks.** Each shows the last thing the agent said and the newest file in its folder. Click the file to open it beside the task.
+- **Projects.** They stay in alphabetical order. Each shows sessions that need you, failed, are working or have just finished, and otherwise the one you left off in, with its uncommitted file count. A project you haven't opened in Cyberdeck appears while one of its agents is working or waiting.
+
+A waiting request opens where it stands, so you can answer without leaving Home. Click a project’s tile or name for all of its sessions, and the arrow beside its name to go back. **Search sessions** (⇧⌘F) covers every project. Inside a workspace, the sidebar and session search stay scoped to the project. Command-O searches projects and sessions.
 
 The window header keeps the project and workbench controls available when you hide either pane. A local draft also offers **Open file**, **Find in files** and **Terminal** when there is room. Horizontal tabs remain available under Settings → Preferences.
 
@@ -174,7 +180,7 @@ git -C "$demo" -c user.name=Cyberdeck -c user.email=test@example.org commit -qm 
 echo "$demo"
 ```
 
-Before sending anything, open **Files** in the top right and select `double.mjs`. Press ⌥⌘F, search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Widen the workbench, pin the tree and drag its divider. Narrow the workbench and reopen **Files**. Press Escape to return to the source. Hide and reopen each pane. Check that the document stays open and the sidebar still shows conversations. Select **Standalone task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
+Before sending anything, open **Files** in the top right and select `double.mjs`. Press ⌥⌘F, search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Widen the workbench, pin the tree and drag its divider. Narrow the workbench and reopen **Files**. Press Escape to return to the source. Hide and reopen each pane. Check that the document stays open and the sidebar still shows conversations. Select **New task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
 
 Choose **Edit**, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Leave Files Changed open and edit the file in Terminal. Confirm the diff updates, then restore the original text.
 
@@ -191,7 +197,7 @@ Quit and relaunch. Check that the session and tool results return.
 
 ### Background activity
 
-With two disposable projects and a standalone task, run a short command in one project, leave a permission request open in the other and ask the task to use the question tool. Keep the first project’s editor or terminal focused. Both requests should appear above the command in Activity. Each sidebar and session search should still show only its own conversations.
+With two disposable projects and a task, run a short command in one project, leave a permission request open in the other and ask the task to use the question tool. Keep the first project’s editor or terminal focused. Both requests should appear above the command in Activity. Each sidebar and session search should still show only its own conversations.
 
 Hide the sidebar and open Activity from the header. Press Escape and check that focus returns to the same pane. Reopen it, select a request with the arrow keys, then press Return. Answer the request and watch the live count change. A question from a linked child should appear once under its parent.
 
