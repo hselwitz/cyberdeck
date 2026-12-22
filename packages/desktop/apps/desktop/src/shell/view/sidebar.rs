@@ -291,7 +291,6 @@ fn contents_region(s: &App, p: &Pal, top: f32, peek_shown: bool) -> El {
 /// share it, navigation actions, then the tabs (or the inbox).
 fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash::Hash) -> El {
     let chrome = chrome();
-    let home = s.home_shown() && super::home::project_rail(s) && !super::home::connection_required(s);
     let header_slots = crate::plugin_host::sidebar_header_slots(s, p);
     let has_native_header = chrome.sidebar_header();
     let header_standalone = !has_native_header && !header_slots.is_empty();
@@ -319,21 +318,17 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
                 .children(header_slots_iter.take().unwrap_or_default())
         }))
         .children((!chrome.workspace_header()).then(|| super::graphite::context(s, p)))
-        .children((!home).then(|| super::graphite::tools(s, p)))
+        .child(super::graphite::tools(s, p))
         .children({
             let sections = crate::plugin_host::sidebar_section_slots(s, p);
             (!sections.is_empty()).then(|| col().key("plugin-sidebar-sections").w_full().mt(10.0).gap(8.0).children(sections))
         })
         // The history header reads sidebar_w to decide which buttons fit. Its resize must
         // not rebuild the session list, whose rows only need the new layout constraints.
-        .child(if home {
-            super::home::projects::column(s, p, s.home_selected(), true, 0.0)
-        } else {
-            rune::region_with("sidebar-list", inputs, || {
-                col().key("sidebar-list").w_full().grow(1.0).shrink().min_h(0.0).child(list(s, p))
-            })
-        })
-        .children((!home).then(|| selection::bar(s, p)).flatten())
+        .child(rune::region_with("sidebar-list", inputs, || {
+            col().key("sidebar-list").w_full().grow(1.0).shrink().min_h(0.0).child(list(s, p))
+        }))
+        .children(selection::bar(s, p))
         .child(super::graphite::workspace(s, p))
         .children({
             let footers = crate::plugin_host::sidebar_footer_slots(s, p);

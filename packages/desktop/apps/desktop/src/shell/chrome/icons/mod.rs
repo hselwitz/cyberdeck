@@ -45,6 +45,18 @@ pub fn badge_at(s: &App, p: &Pal, project: Option<&Project>, name: &str, size: f
     }
 }
 
+/// A project's tile, square to its corners for a page that cuts them its own way. A real icon
+/// keeps its own shape; a drawn mark is drawn larger, so its rounded corners fall outside.
+pub fn tile(s: &App, p: &Pal, project: &Project, size: f32) -> El {
+    let pal = palette(p);
+    if let Some(image) = s.appearance_state.icons.image(&pal, project, size) {
+        return image;
+    }
+    let over = size * 0.1;
+    el().size(size, size).clip_soft(0.0).a11y_hidden()
+        .child(el().absolute(-over, -over).child(s.appearance_state.icons.view(&pal, project, size + 2.0 * over)))
+}
+
 /// [`badge`] for a tab avatar, with an optional `1..=9` shortcut number revealed while Mod is held (#63089).
 pub fn tab_badge(s: &App, p: &Pal, project: Option<&Project>, name: &str, shortcut: Option<usize>, show_hints: bool) -> El {
     let pal = palette(p);

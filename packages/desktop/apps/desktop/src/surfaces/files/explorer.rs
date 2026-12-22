@@ -380,7 +380,7 @@ fn navigator(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, page: Page) -> El {
     let sid = ctx.session_id;
     let pinned = s.kernel.slots.get(&EXPLORER).nav.pinned();
     let title = match page {
-        Page::Files if opencode_kit::path::is_scratch(ctx.directory) => "Standalone task",
+        Page::Files if opencode_kit::path::is_scratch(ctx.directory) => "Task",
         Page::Files => opencode_kit::path::basename(ctx.directory),
         Page::Search => "Find in files",
     };

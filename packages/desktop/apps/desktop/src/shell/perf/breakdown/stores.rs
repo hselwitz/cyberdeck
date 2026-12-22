@@ -1,5 +1,5 @@
 //! Export-time heap byte attribution for desktop stores, HTTP/TLS pools, and rewind recording
-//! (`app.diag.rewind`, `app.restore`, `app.inbox.queue`, `app.catalog`, `app.switcher`, `app.mentions`,
+//! (`app.diag.rewind`, `app.restore`, `app.inbox.queue`, `app.catalog`, `app.switcher`, `app.home.desk`, `app.mentions`,
 //! `app.search`, `app.add_menu`, `app.subagents.shells`, `app.todos.plan_cache`, `app.panels.side`,
 //! `app.panels.root_cache`, `app.browser.rpc_reconcile_scratch`, `app.net_trust.pools`,
 //! `app.servers.http_agents`, `app.servers.snaps`, `app.session.flags`, `app.session.meta`,
@@ -47,6 +47,7 @@ pub(super) fn collect(
     if let Some(switcher) = app.kernel.slots.try_untracked(&crate::switcher::SWITCHER) {
         push("app.switcher", switcher.estimated_bytes(seen_bytes, session_heap_bytes));
     }
+    push("app.home.desk", crate::view::home::desk::heap_bytes(app));
     push("app.mentions", crate::mentions::estimated_bytes(app, seen_bytes, session_heap_bytes));
     let search = crate::home_search::estimated_bytes(app, seen_bytes, session_heap_bytes)
         .saturating_add(crate::fulltext::estimated_bytes(app, seen_bytes, session_heap_bytes));

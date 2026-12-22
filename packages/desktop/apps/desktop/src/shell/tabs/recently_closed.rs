@@ -29,6 +29,9 @@ const WIDTH: f32 = 224.0;
 fn command_anchor_key(s: &App) -> &'static str {
     if s.narrow() {
         "narrow-tabs-trigger"
+    } else if crate::view::chrome().workspace_header() && s.home_shown() {
+        // Home has no sidebar, so neither New session nor its toggle.
+        "nav-home"
     } else if !s.shows_sidebar()
         || (*s.sidebar_open && s.nav_surface() != super::actions::NavSurface::Sessions)
     {

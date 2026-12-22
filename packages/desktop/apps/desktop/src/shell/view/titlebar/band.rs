@@ -31,7 +31,7 @@ pub(in crate::shell::view) fn titlebar_band(
     let insets = cx.chrome_insets();
     let top = chrome_now.layout == TabLayout::Horizontal;
     let sidebar_open = *s.sidebar_open;
-    let show_tabs_stamp = top || chrome_now.narrow || !sidebar_open;
+    let show_tabs_stamp = top || chrome_now.narrow || !sidebar_open || s.home_shown();
     let show_titlebar_items = top || chrome_now.narrow || chrome_now.workspace_header();
     let include_pins = top && !chrome_now.narrow;
     let bar_inputs = (
@@ -50,6 +50,7 @@ pub(in crate::shell::view) fn titlebar_band(
             (!chrome_now.narrow).then(|| (
                 s.workspace_id(), s.settings_open(), s.home_shown(), s.side_tab_visible(crate::review::REVIEW_KEY),
                 crate::files::explorer::visible(s),
+                s.home_shown() && super::super::home::desk::nothing_yet(s),
                 rune::Tracked::untracked(&s.sidebar_inbox.branches).version(),
             )),
             top.then(|| s.can_tear()),

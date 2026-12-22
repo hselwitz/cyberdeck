@@ -26,7 +26,7 @@ pub(super) fn nav_ids_version(nav_ids: &[String]) -> u64 {
 /// `String` before the [`rune::memo`] hit check.
 fn project_or_dir_cow<'a>(project: Option<&'a model::Project>, dir: &'a str) -> Cow<'a, str> {
     if opencode_kit::path::is_scratch(dir) {
-        return Cow::Borrowed(opencode_i18n::t!("navigation.section.noProject"));
+        return Cow::Borrowed("Task");
     }
     Cow::Borrowed(project.map_or_else(|| opencode_kit::path::basename(dir), |p| p.name.as_str()))
 }

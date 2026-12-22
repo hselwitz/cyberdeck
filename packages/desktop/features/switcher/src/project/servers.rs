@@ -189,7 +189,7 @@ pub(super) fn push_project_footer_rows(host: &dyn ProjectSwitcherHost, out: &mut
             kind: RowKind::Other { count: other_count },
         });
     }
-    let title = t!("navigation.section.noProject");
+    let title = "New task";
     if host.offers_scratch() && matches_query(q, &[title]) {
         out.push(SwitcherRow {
             key: "no-project".into(),

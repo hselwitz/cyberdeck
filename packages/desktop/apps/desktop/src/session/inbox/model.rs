@@ -374,6 +374,8 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
             .and_then(|id| s.session(id).or_else(|| hs.loaded.iter().find(|x| x.id == id)))
             .map(|i| i.directory.clone());
         let revealed = if hs.alt_held { s.home_sessions(None).iter().map(|i| i.directory.clone()).collect() } else { Vec::new() };
+        // Home names each project's branch.
+        let revealed = revealed.into_iter().chain(s.used_projects().into_iter().map(|project| project.directory.clone())).collect();
         (hovered, revealed)
     } else {
         (None, Vec::new())

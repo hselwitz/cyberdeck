@@ -100,7 +100,9 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
     }
     // A narrow window's row holds one trigger for the tabs' drawer, `px-2` (`titlebar.tsx:755`),
     // and the titlebar items' row 6 after it (`gap-1.5`).
-    if top || chrome.narrow || !*s.sidebar_open {
+    // Home has no sidebar, whose foot has them otherwise.
+    let home = !top && !chrome.narrow && !s.shows_sidebar();
+    if top || chrome.narrow || home || !*s.sidebar_open {
         bar = bar.leading(crate::shell::activity::control(s, p, true));
     }
     if chrome.narrow {
@@ -133,7 +135,12 @@ pub(super) fn titlebar(s: &App, p: &Pal, cx: &mut Cx<App>) -> Option<El> {
         } else {
             toggle_button(s, p, false, false)
         };
-        let mut built = bar.leading(toggle);
+        // The page itself has the name while there's nothing else on it.
+        let mut built = match home {
+            true if super::home::desk::nothing_yet(s) => bar,
+            true => bar.leading(super::graphite::name_key(p)),
+            false => bar.leading(toggle),
+        };
         if chrome.workspace_header() {
             built = built.tabs(super::graphite::context(s, p));
         }

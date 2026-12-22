@@ -22,7 +22,7 @@ fn add_project(s: &mut App, tx: &mut Tx) {
 /// under the list; as tall as the page leaves under those 56 (`lg:h-[calc(100cqh-56px)]`, the page
 /// `page_h` tall when known), its rows scrolling inside it, so it stays put at any height.
 /// Stacked above the sessions: 10 down (`mt-2.5`), Settings and Help at the foot.
-pub(in crate::shell::view) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, rail: bool, page_h: f32) -> El {
+pub(super) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, page_h: f32) -> El {
     let used = s.used_projects();
     let server = crate::servers::runtime::active(s);
     let failed = s.kernel.slots.get(&crate::projects::HOME_STATE).servers.iter().any(|v| v.key == *server && v.failed());
@@ -36,8 +36,7 @@ pub(in crate::shell::view) fn column(s: &App, p: &Pal, selected: Option<&model::
     }
     // `pr-3`, rows `gap-1`; a row is as wide as the list leaves it, less the scroll bar's gutter
     // while the rows overflow.
-    let width = if rail { super::super::sidebar::effective_w(s) - 20.0 } else { PROJECTS_W };
-    let row_w = width - 12.0 - session_view::scroller::gutter("home-projects-scroll");
+    let row_w = PROJECTS_W - 12.0 - session_view::scroller::gutter("home-projects-scroll");
     let mut rows = col().key("home-projects-list").w_full().pr(12.0).gap(4.0);
     if super::servers::grouped(s) {
         rows = rows.child(super::servers::groups(s, p, false, row_w));
@@ -70,9 +69,6 @@ pub(in crate::shell::view) fn column(s: &App, p: &Pal, selected: Option<&model::
     let column = col().key("home-projects").gap(8.0)
         .child(opencode_ui::brand::wordmark(p, 15.0).pl(6.0).mb(12.0))
         .child(all).child(header.mt(8.0)).child(rows.grow(1.0).min_h(0.0));
-    if rail {
-        return column.w_full().grow(1.0).min_h(0.0).pt(18.0).child(help(p));
-    }
     let column = column.w(PROJECTS_W).pt(30.0).sticky_top(0.0);
     let column = if page_h > 0.0 { column.h(page_h).self_start() } else { column };
     column.child(utility(p, true).mt(12.0).mb(24.0))
@@ -131,7 +127,7 @@ fn nav_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str) -> El {
 
 /// The project menu's trigger: scoped by server and directory so identical project IDs across
 /// servers (or multiple `"global"` folders) never share a popup anchor.
-fn menu_key(server: &ServerKey, id: &str, dir: &str) -> String {
+pub(super) fn menu_key(server: &ServerKey, id: &str, dir: &str) -> String {
     format!("hp-menu-{server}-{id}-{dir}")
 }
 
@@ -262,7 +258,7 @@ pub(crate) fn icon_button(p: &Pal, key: &str, label: &str, glyph: &'static Icon,
 /// `ProjectMenuItems`: New session, Import session, Edit project, Reveal in File Explorer (a
 /// local server's), Clear notifications (while any of its sessions is unread), then Close.
 /// Server `server`'s project `id`: the menu reads it there, and its picks act there.
-fn open_menu(s: &mut App, server: &ServerKey, id: &str, dir: &str, tx: &mut Tx) {
+pub(super) fn open_menu(s: &mut App, server: &ServerKey, id: &str, dir: &str, tx: &mut Tx) {
     crate::servers::runtime::with_server(s, server, |s| open_project_menu_in(s, id, Some(dir), menu_key(server, id, dir), tx));
 }
 

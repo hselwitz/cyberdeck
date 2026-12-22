@@ -370,7 +370,7 @@ pub fn build() -> Kernel<App> {
         crate::servers::health::HEALTH_WAKE, crate::plugin_host::native::embeds::EMBEDS,
         crate::plugin_host::aux_windows::AUX_MANAGER, crate::plugin_host::aux_windows::AUX_HOST, crate::plugin_host::aux_windows::AUX_EDITORS,
         crate::popup::FALLBACK_SEQ, crate::tick::NOW_MINUTE, crate::tick::NOW_SECOND,
-        crate::session::pages::HOVER_PREFETCH, crate::view::home::list::HOME_HOVER,
+        crate::session::pages::HOVER_PREFETCH, crate::view::home::list::HOME_HOVER, crate::view::home::desk::DESK,
         crate::plugin_host::WINDOW_SLOT_REGIONS, crate::knobs::SAVED_KNOBS,
         crate::view::splash::SPLASH, crate::view::HEADER_FIT, crate::shell::chrome::forms::DOCK_FACE_CACHE,
     );
@@ -610,7 +610,7 @@ fn register_core_systems(b: &mut KernelBuilder<App>) {
         .after("narrow.poll")
         .per_server(crate::inbox_model::poll_branches);
     b.schedule(stage::REACT_SHELL, "hover_prefetch.poll", crate::session::pages::poll_hover_prefetch);
-    b.schedule(stage::REACT_SHELL, "home_hover.poll", crate::view::home::list::poll_home_hover);
+    b.schedule(stage::REACT_SHELL, "home.poll", crate::view::home::poll);
     b.schedule(stage::REACT_SHELL, "tab_hints.poll", |s, now, tx| crate::tab_hints::poll(s, now, tx));
     // Known: reads `tab_layout()` and `settings_open()` settled by `layout_state.poll` -> `narrow.poll`.
     b.schedule(stage::REACT_SHELL, "nav.settle_moves", |s, _, tx| crate::shell::navigation::list::settle_moves(s, tx))

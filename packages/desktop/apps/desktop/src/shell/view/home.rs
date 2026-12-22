@@ -4,6 +4,7 @@ use rune_kit::{ButtonVariant, ScrollBar, ScrollBarStyle};
 
 pub(crate) mod fold;
 pub(crate) mod browse;
+pub(crate) mod desk;
 pub(crate) mod list;
 pub(crate) mod projects;
 mod row;
@@ -178,8 +179,10 @@ pub(super) fn connection(s: &App, p: &Pal) -> El {
     body.children(crate::speech::listening(s).then(home_heading))
 }
 
-pub(super) fn project_rail(s: &App) -> bool {
-    chrome().workspace_header() && s.shows_sidebar() && *s.sidebar_open
+/// Home's per-frame work: row hovers, and what its front page reads in the background.
+pub(crate) fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let hovered = list::poll_home_hover(s, now, tx);
+    desk::poll(s, now, tx) | hovered
 }
 
 /// Home in the panel `panel` big, in a window `window` big (zeros when unknown: a story).
@@ -189,32 +192,33 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
     let window_w = if window[0] > 0.0 { window[0] } else { panel + s.sidebar_shown_w() + 16.0 };
     let window_h = if window[1] > 0.0 { window[1] } else { 800.0 };
     let tier = Tier::of(window_w);
+    if desk::front(s) {
+        return desk::page(s, p, tier, [panel, window_h]);
+    }
     // `px-3 lg:px-6`.
     let pad = if tier == Tier::Wide { 24.0 } else { 12.0 };
     // `scoped`: between md and lg the picker moves into the search field.
-    let rail = project_rail(s);
-    let scope = tier == Tier::Medium && !rail;
-    let grid_max = if scope || rail { SCOPED_MAX } else { GRID_MAX };
+    let scope = tier == Tier::Medium;
+    let grid_max = if scope { SCOPED_MAX } else { GRID_MAX };
     let grid_w = panel.min(grid_max) - 2.0 * pad;
-    let column_w = if tier == Tier::Wide && !rail { (grid_w - PROJECTS_W - GRID_GAP).min(SESSIONS_MAX) } else { grid_w };
+    let column_w = if tier == Tier::Wide { (grid_w - PROJECTS_W - GRID_GAP).min(SESSIONS_MAX) } else { grid_w };
     // Isolate `home-grid` (projects column, search, grouped session rows) from raw `panel_w`
     // above `grid_max`: wide-window sidebar toggles still update `gutter_end` on the outer
     // scroller while reusing the entire `home-grid` subtree untouched.
     let grid_inputs = (
         shared_stamp(s, p),
         tier as u8,
-        rail,
         scope,
         column_w.to_bits(),
-        if tier == Tier::Wide && !rail { panel_h.to_bits() } else { 0 },
+        if tier == Tier::Wide { panel_h.to_bits() } else { 0 },
         320.0f32.min(window_h * 0.4).to_bits(),
     );
     let grid = rune::region_with("home-grid", grid_inputs, || {
         let selected = s.home_selected();
         let sessions = sessions_column(s, p, selected, tier, scope, column_w, window_h);
         match tier {
-            _ if scope || rail => col().key("home-grid").w_full().max_w(SCOPED_MAX).px(pad).child(sessions),
-            Tier::Wide => row().key("home-grid").w_full().max_w(GRID_MAX).px(pad).gap(GRID_GAP).child(projects::column(s, p, selected, false, panel_h)).child(sessions),
+            _ if scope => col().key("home-grid").w_full().max_w(SCOPED_MAX).px(pad).child(sessions),
+            Tier::Wide => row().key("home-grid").w_full().max_w(GRID_MAX).px(pad).gap(GRID_GAP).child(projects::column(s, p, selected, panel_h)).child(sessions),
             Tier::Medium | Tier::Narrow => col().key("home-grid").w_full().max_w(GRID_MAX).px(pad).child(sessions),
         }
     });
@@ -253,7 +257,7 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
     }
     // The scroller takes what the dropdown and the foot leave; the provider tip floats over its foot (#64885).
     page = page.child(col().key("home-body").w_full().grow(1.0).shrink().min_h(0.0).child(scroller).children(tip::tip(s, p)));
-    if tier == Tier::Medium && !rail {
+    if tier == Tier::Medium {
         // `hidden shrink-0 px-3 py-2 md:block lg:hidden`: a row, Settings and Help at its ends.
         page = page.child(projects::utility(p, false).key("home-utility-foot").px(12.0).py(8.0));
     }
@@ -281,7 +285,13 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
 
     let home_main = crate::plugin_host::home_main_slots(s, p);
     let title = selected.map_or_else(|| "All sessions".to_owned(), |proj| project_or_dir(Some(proj), &proj.directory));
-    let heading = row().w_full().h(32.0).gap(12.0).center_y()
+    // Back to Home's front page.
+    let back = selected.is_some().then(|| {
+        el().key("home-back").role("button").label_static("Back to Home").help("Back to Home").size(28.0, 28.0).center().radius(3.0)
+            .focus_inset(p).hover(p.hover).press(p.pressed).child(icon(&ic::ARROW_LEFT, 16.0).color(p.icon_muted))
+            .on_press(|s: &mut App, tx: &mut Tx| s.clear_home_project(tx))
+    });
+    let heading = row().w_full().h(32.0).gap(12.0).center_y().children(back)
         .child(text(title).role("heading").font(TextStyle::new(tier.pick(17.0, 21.0), 600.0).lh(28.0))
             .color(p.text).grow(1.0).shrink().min_w(0.0).truncate_fade())
         .children((!groups.is_empty() && can_create).then(|| new_session_button(p)));
@@ -381,35 +391,7 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
         // between two empty projects. Don't claim a populated server has no results yet.
         list = list.child(empty(p, can_create, project_loading && !s.sessions.is_empty()));
     }
-    // The focused server's list phase (`load-machine.ts`): placeholder rows while it connects, a
-    // notice while it can't be reached, signs us out or is too old, or its list failed.
-    use opencode_servers::home_load::{Failure, ListView, Unavailable};
-    let list = match crate::projects::home::list_view(s) {
-        ListView::Ready { .. } => list,
-        ListView::Loading { skeleton } => {
-            // A server that took the launch's connection and hasn't answered says so (`Link::Slow`).
-            let slow = matches!(crate::reconnect::link_of(s, crate::servers::runtime::active(s).as_str()), opencode_kit::servers::link::Link::Slow { .. });
-            let note = slow.then(|| rune::text(t!("rune.session.slowCopy").to_owned()).key("home-slow").font(crate::view::UI_SMALL).color(p.faint).mb(8.0));
-            col().key("groups").w_full().children(note).children(skeleton.then(|| placeholder_rows(p, tier, show_project)))
-        }
-        ListView::Unavailable(reason) => {
-            let title = match reason {
-                Unavailable::Offline => t!("session.error.unreachable"),
-                Unavailable::Auth => t!("session.error.signedOut"),
-                Unavailable::Incompatible => t!("session.error.incompatible"),
-            };
-            let can_retry = reason == Unavailable::Offline
-                || (reason == Unavailable::Auth && crate::projects::home::server(s).is_sidecar());
-            col().key("groups").w_full().child(unavailable(p, title, None, can_retry))
-        }
-        ListView::Error(failure) => {
-            let why = match failure {
-                Failure::Timeout => t!("home.sessions.load.timeout").to_owned(),
-                Failure::Rejected(message) => message,
-            };
-            col().key("groups").w_full().child(unavailable(p, t!("home.sessions.load.failed"), Some(why), true))
-        }
-    };
+    let list = list_state(s, p, tier, show_project).unwrap_or(list);
     // `HomeSessionsView`'s `<section>` reveals the page's thumb (`thumbHoverTarget`). Only the
     // wide grid caps it (`lg:grid-cols-[280px_minmax(0,720px)]`); below that it takes the grid.
     let column = col().key("home-column").grow(1.0).shrink().min_w(0.0);
@@ -419,6 +401,28 @@ fn sessions_column(s: &App, p: &Pal, selected: Option<&model::Project>, tier: Ti
         .children((!home_main.is_empty()).then(|| col().key("plugin-home-main").w_full().pb(12.0).gap(8.0).children(home_main)))
         .child(list)
         .scroll_bar_hover("home")
+}
+
+/// What stands in for the focused server's sessions until they're in (`load-machine.ts`):
+/// placeholder rows while it connects, a notice while it can't be reached, signs us out or is
+/// too old, or its list failed. None once they are.
+fn list_state(s: &App, p: &Pal, tier: Tier, show_project: bool) -> Option<El> {
+    use opencode_servers::home_load::{Failure, ListView, Unavailable};
+    let (title, why, retry) = match crate::projects::home::list_view(s) {
+        ListView::Ready { .. } => return None,
+        ListView::Loading { skeleton } => {
+            // A server that took the launch's connection and hasn't answered says so (`Link::Slow`).
+            let slow = matches!(crate::reconnect::link_of(s, crate::servers::runtime::active(s).as_str()), opencode_kit::servers::link::Link::Slow { .. });
+            let note = slow.then(|| rune::text(t!("rune.session.slowCopy").to_owned()).key("home-slow").font(crate::view::UI_SMALL).color(p.faint).mb(8.0));
+            return Some(col().key("groups").w_full().children(note).children(skeleton.then(|| placeholder_rows(p, tier, show_project))));
+        }
+        ListView::Unavailable(Unavailable::Offline) => (t!("session.error.unreachable"), None, true),
+        ListView::Unavailable(Unavailable::Auth) => (t!("session.error.signedOut"), None, crate::projects::home::server(s).is_sidecar()),
+        ListView::Unavailable(Unavailable::Incompatible) => (t!("session.error.incompatible"), None, false),
+        ListView::Error(Failure::Timeout) => (t!("home.sessions.load.failed"), Some(t!("home.sessions.load.timeout").to_owned()), true),
+        ListView::Error(Failure::Rejected(message)) => (t!("home.sessions.load.failed"), Some(message), true),
+    };
+    Some(col().key("groups").w_full().child(unavailable(p, title, why, retry)))
 }
 
 fn new_session_row(p: &Pal, key: &'static str, px: f32, icon_color: Color, label_color: Color, label_font: TextStyle) -> El {

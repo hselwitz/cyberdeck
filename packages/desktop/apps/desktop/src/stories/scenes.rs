@@ -142,6 +142,7 @@ pub(crate) type Scene = (&'static str, fn(&mut App));
 #[cfg(not(target_arch = "wasm32"))]
 const ORDER: &[&str] = &[
     "home",
+    "home-first",
     "no-server",
     "session",
     "streaming",
@@ -201,6 +202,14 @@ rune_register::slice!(pub(crate) SCENE_LIST: Scene);
 #[cfg(not(target_arch = "wasm32"))]
 rune_register::register!(SCENE_LIST: Scene = [
     ("home", |s| {
+        crate::view::home::desk::demo_tasks(s);
+        *s.route = crate::Route::Home;
+        *s.gestures.home_open = true;
+    }),
+    // Home on a first launch, with nothing to list.
+    ("home-first", |s| {
+        s.sessions.clear();
+        s.projects.clear();
         *s.route = crate::Route::Home;
         *s.gestures.home_open = true;
     }),

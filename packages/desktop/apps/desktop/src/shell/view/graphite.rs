@@ -15,6 +15,38 @@ static HOME: Icon = Icon {
     body: r#"<path d="M2 7 8 2l6 5v6a1 1 0 0 1-1 1h-3V9H6v5H3a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>"#,
 };
 
+/// A task: a folder of its own, outside every project.
+pub(crate) static TASK: Icon = Icon {
+    name: "deck-task",
+    view: 18.0,
+    body: r#"<rect x="2" y="2" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.2"/>"#,
+};
+
+/// The app's name in Home's title bar, which goes back to where you were.
+pub(super) fn name_key(p: &Pal) -> El {
+    row().key("nav-home").role("button").label_static(t!("home.title")).help(t!("home.title"))
+        .h(29.0).px(7.0).gap(9.0).center_y().radius(3.0).focus_inset(p).hover(p.hover).press(p.pressed)
+        .child(opencode_ui::brand::mark(p, 15.0))
+        .child(text("Cyberdeck").font(TextStyle::new(14.0, 600.0).lh(20.0)).color(p.text))
+        .on_press(|s: &mut App, tx: &mut Tx| { s.toggle_home(tx); })
+}
+
+/// Home, and from it back to where you were.
+pub(super) fn home_key(p: &Pal, shown: bool) -> El {
+    tool(p, "nav-home", &HOME, t!("home.title"), shown)
+        .on_press(|s: &mut App, tx: &mut Tx| { s.toggle_home(tx); })
+}
+
+fn automations_key(s: &App, p: &Pal) -> El {
+    tool(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), *s.route == Route::Automations)
+        .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
+}
+
+fn settings_key(s: &App, p: &Pal) -> El {
+    tool(p, "deck-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), s.settings_open())
+        .on_press(|s: &mut App, _: &mut Tx| s.open_settings())
+}
+
 fn tool(p: &Pal, key: &'static str, glyph: &'static Icon, label: &'static str, active: bool) -> El {
     el().key(key).role("button").label_static(label).help(label)
         .size(29.0, 29.0).radius(3.0).center().focus_inset(p)
@@ -34,17 +66,36 @@ pub(super) fn context(s: &App, p: &Pal) -> El {
     let dir = s.workspace_id().and_then(|id| s.workspace_directory(id)).filter(|d| !d.is_empty());
     let shared = chrome().workspace_header();
     if shared && (s.home_shown() || s.settings_open() || matches!(*s.route, Route::Automations)) {
-        let label = if s.settings_open() { t!("sidebar.settings") } else if s.home_shown() { t!("home.title") } else { t!("automations.title") };
-        return row().w_full().center_y().gap(8.0)
-            .child(return_bar(p)).child(text(label).font(UI_MED).color(p.text))
-            .child(spacer())
+        // Home's own key already names it.
+        let label = match () {
+            _ if s.settings_open() => Some(t!("sidebar.settings")),
+            _ if s.home_shown() => None,
+            _ => Some(t!("automations.title")),
+        };
+        let bar = row().w_full().center_y().gap(8.0)
+            .children(label.map(|_| return_bar(p)))
+            .children(label.map(|label| text(label).font(UI_MED).color(p.text)))
+            .child(spacer());
+        if s.home_shown() {
+            let keys = crate::keymap::Bind::SessionSearch.keycaps();
+            return bar
+                .child(row().key("nav-search").role("button").label_static(t!("command.session.search")).help_keys(keys.clone())
+                    .h(26.0).px(10.0).gap(8.0).center_y().radius(3.0).border(1.0, p.border_muted).focus_inset(p).hover(p.hover).press(p.pressed)
+                    .child(icon(&ic::MAGNIFYING_GLASS, 14.0).color(p.icon_muted))
+                    .child(text(t!("command.session.search")).font(UI_SMALL).color(p.muted))
+                    .child(text(keys.concat()).font(TELEMETRY).color(p.faint).a11y_hidden())
+                    .on_press(App::open_session_search))
+                .child(automations_key(s, p))
+                .child(settings_key(s, p));
+        }
+        return bar
             .child(tool(p, "deck-switch-project", &ic::FOLDER, "Open project", false)
                 .help_keys(crate::keymap::Bind::SelectProject.keycaps())
                 .on_press(|s: &mut App, _: &mut Tx| s.open_project_switcher()));
     }
     let project = dir.and_then(|path| crate::shell::navigation::scope::project(s, path));
     let name = match dir {
-        Some(path) if opencode_kit::path::is_scratch(path) => "Standalone task",
+        Some(path) if opencode_kit::path::is_scratch(path) => "Task",
         Some(path) => project.map(|project| project.name.as_str()).filter(|name| !name.is_empty())
             .unwrap_or_else(|| opencode_kit::path::basename(path)),
         None => "Open project",
@@ -58,6 +109,7 @@ pub(super) fn context(s: &App, p: &Pal) -> El {
         .min_w(0.0).h(34.0).px(8.0).gap(8.0).center_y()
         .radius(3.0).focus_inset(p).hover(p.hover).press(p.pressed)
         .child(match dir {
+            Some(path) if opencode_kit::path::is_scratch(path) => icon(&TASK, 17.0).color(p.icon),
             Some(_) => crate::icons::badge_at(s, p, project, name, 18.0),
             None => icon(&ic::FOLDER, 17.0).color(p.icon),
         })
@@ -150,23 +202,20 @@ pub(super) fn tools(s: &App, p: &Pal) -> El {
 
 pub(super) fn workspace(s: &App, p: &Pal) -> El {
     let task = if sidebar::effective_w(s) < 238.0 {
-        tool(p, "deck-task", &ic::FOLDER_ADD_LEFT, "Standalone task", false)
+        tool(p, "deck-task", &TASK, "New task", false)
     } else {
-        action(p, "deck-task", &ic::FOLDER_ADD_LEFT, "Standalone task")
+        action(p, "deck-task", &TASK, "New task")
             .gap(6.0).px(5.0).min_w(0.0).shrink()
-    }.help("Start a standalone task in a new folder outside your projects");
+    }.help("Start a task in a folder of its own, outside your projects");
     col().key("deck-workspace").w_full().mt(8.0).pt(6.0).gap(2.0)
         .border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted)
         .child(crate::shell::activity::control(s, p, false))
         .child(row().w_full().center_y()
         .child(task.on_press(|s: &mut App, tx: &mut Tx| s.start_scratch(crate::start_location::Scratch::New, tx)))
         .child(spacer())
-        .child(tool(p, "nav-home", &HOME, t!("home.title"), s.home_shown())
-            .on_press(|s: &mut App, tx: &mut Tx| { s.toggle_home(tx); }))
-        .child(tool(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), *s.route == Route::Automations)
-            .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)))
-        .child(tool(p, "deck-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), s.settings_open())
-            .on_press(|s: &mut App, _: &mut Tx| s.open_settings())))
+        .child(home_key(p, s.home_shown()))
+        .child(automations_key(s, p))
+        .child(settings_key(s, p)))
 }
 
 pub(super) fn start(s: &App, p: &Pal, height: f32) -> El {
@@ -229,7 +278,7 @@ pub(super) fn heading(s: &App, p: &Pal, width: f32) -> El {
     if !chrome().workspace_header() && (!s.shows_sidebar() || !*s.sidebar_open || width < 450.0) {
         return super::draft::cyberdeck_mark(p);
     }
-    let title = if opencode_kit::path::is_scratch(s.draft_dir()) { "Standalone task" } else { t!("command.session.new") };
+    let title = if opencode_kit::path::is_scratch(s.draft_dir()) { "New task" } else { t!("command.session.new") };
     row().w_full().gap(12.0).center_y()
         .child(opencode_ui::brand::mark(p, 22.0))
         .child(text(title).font(TextStyle::new(22.0, 590.0).lh(32.0).tracking(-0.4)).color(p.text))

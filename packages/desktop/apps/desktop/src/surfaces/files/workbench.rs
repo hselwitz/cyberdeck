@@ -7,7 +7,7 @@ mod repo;
 pub(crate) use changes::decorate;
 pub(crate) use panel::render;
 pub(crate) use repo::{
-    changed, changed_under, filtered, filtered_mut, open_branches, preview, request_text, session_groups, toggle_path,
+    changed, changed_under, count_changed, filtered, filtered_mut, open_branches, preview, request_text, session_groups, toggle_path,
     tracking, tree_checkbox,
 };
 

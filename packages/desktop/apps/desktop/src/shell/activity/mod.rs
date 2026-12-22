@@ -122,12 +122,26 @@ impl Activity<'_> {
 
 pub(crate) fn context<'a>(s: &'a App, info: &'a SessionInfo) -> &'a str {
     if info.is_projectless() || opencode_kit::path::is_scratch(&info.directory) {
-        return "Standalone task";
+        return "Task";
     }
     s.project_for_session(info)
         .map(|p| p.name.as_str())
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| opencode_kit::path::basename(&info.directory))
+}
+
+/// Whether [`request_view`] has something to show for `root`.
+pub(crate) fn has_request(s: &App, root: &str) -> bool {
+    request::of(s, root).is_some()
+}
+
+/// The request run `root` waits on, with its answers, outside Activity. None while Activity is
+/// open: it shows the same request, and one set of buttons is enough.
+pub(crate) fn request_view(s: &App, p: &Pal, root: &str) -> Option<El> {
+    if matches!(s.kernel.slots.get(&center::CENTER), center::Center::Open { .. }) {
+        return None;
+    }
+    request::of(s, root).map(|ask| request::view(s, p, root, &ask, false))
 }
 
 fn outcome(info: &SessionInfo) -> Activity<'static> {

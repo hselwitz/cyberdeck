@@ -350,8 +350,9 @@ impl App {
         narrow(self)
     }
 
+    /// Home under the shared titlebar fills the window: it lists the projects and tasks itself.
     pub fn shows_sidebar(&self) -> bool {
-        shows_sidebar(self)
+        shows_sidebar(self) && !(crate::view::chrome().workspace_header() && self.home_shown())
     }
 
     pub fn narrow_view(&self) -> &str {

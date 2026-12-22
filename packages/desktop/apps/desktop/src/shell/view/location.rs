@@ -27,13 +27,13 @@ pub fn trigger(s: &App, p: &Pal, project: Option<&opencode_kit::model::Project>,
     let open = s.popup.open_at(TRIGGER);
     let ink = if open { p.text } else { p.muted };
     let projectless = name.is_none();
-    let name = name.unwrap_or_else(|| opencode_i18n::t!("navigation.section.noProject"));
+    let name = name.unwrap_or("Task");
     let label = match worktree {
         Some(w) => [name, " / ", w].concat(),
         None => name.to_owned(),
     };
     let badge = if projectless {
-        rune::icon(&ic::FOLDER, 16.0).color(ink).group_color(p.text)
+        rune::icon(&super::graphite::TASK, 16.0).color(ink).group_color(p.text)
     } else {
         crate::icons::badge(s, p, project, name)
     };

@@ -295,6 +295,13 @@ pub(crate) fn changed(s: &App, dir: &str) -> Option<usize> {
     repo.status.as_ref().filter(|_| repo.dir == dir).map(|status| status.changed)
 }
 
+/// How many files wait uncommitted in the checkout at `dir`, or None outside Git. Runs Git, so
+/// call it off the UI thread.
+pub(crate) fn count_changed(dir: &str) -> Option<usize> {
+    let raw = driver::run(dir, &["status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"]).ok()?;
+    Some(raw.split('\0').filter(|line| !line.is_empty()).count())
+}
+
 pub(crate) fn open_branches(s: &mut App, tx: &mut Tx) {
     if !attach(s) {
         return;

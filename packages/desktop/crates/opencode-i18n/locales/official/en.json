@@ -690,7 +690,7 @@
   "navigation.section.expand": "Expand {{name}}",
   "navigation.section.markAllRead": "Mark all as read",
   "navigation.section.markAllUnread": "Mark all as unread",
-  "navigation.section.noProject": "No project",
+  "navigation.section.noProject": "Tasks",
   "navigation.section.pinned": "Pinned",
   "navigation.section.recent": "Recent",
   "navigation.section.running": "Running",

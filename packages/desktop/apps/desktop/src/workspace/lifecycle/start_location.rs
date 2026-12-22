@@ -164,17 +164,20 @@ pub(crate) fn scratch_default(s: &App) -> bool {
     s.settings.start_in == StartIn::Project && no_project(s)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) enum Scratch {
     New,
     Pick,
+    /// With what Home's start box holds.
+    Open(crate::view::home::desk::Opening),
 }
 
 impl App {
     /// A remote server owns its folders. Keep the original draft and its contents until
     /// that server replies, ignoring the reply if the user left or dismissed the picker.
     pub(crate) fn start_scratch(&mut self, action: Scratch, tx: &mut rune::Tx) {
-        if matches!(action, Scratch::Pick) && opencode_kit::path::is_scratch(self.draft_dir()) {
+        let pick = matches!(action, Scratch::Pick);
+        if pick && opencode_kit::path::is_scratch(self.draft_dir()) {
             self.close_project_switcher(true);
             return;
         }
@@ -184,6 +187,7 @@ impl App {
             tx.instant();
             match action {
                 Scratch::New => s.new_session_in(&dir, tx),
+                Scratch::Open(opening) => crate::view::home::desk::begin(s, &dir, opening, tx),
                 Scratch::Pick => {
                     s.close_project_switcher(true);
                     s.set_draft_dir(dir);
@@ -191,7 +195,7 @@ impl App {
             }
         };
         #[cfg(target_os = "macos")]
-        if matches!(action, Scratch::New) && self.live() && !no_project(self)
+        if !pick && self.live() && !no_project(self)
             && crate::servers::runtime::is_local_sidecar(&server)
             && option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("dev.cyberdeck.desktop")
             && let Some(data) = std::env::var_os("XDG_DATA_HOME")
@@ -218,7 +222,7 @@ impl App {
                 if route != rune::Tracked::version(&s.route) || crate::servers::runtime::active(s) != &server {
                     return;
                 }
-                if matches!(action, Scratch::Pick) && !s.kernel.slots.get(&crate::project_switcher::PROJECT_SWITCHER).is_open() {
+                if pick && !s.kernel.slots.get(&crate::project_switcher::PROJECT_SWITCHER).is_open() {
                     return;
                 }
                 match result {
