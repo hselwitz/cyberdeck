@@ -3,9 +3,10 @@
 
 use std::rc::Rc;
 
-use rune::{Align, Color, ColorSpan, El, col, el, memo, row, text};
+use rune::{Align, Color, ColorSpan, El, Tx, col, el, memo, row, text};
 
 use super::super::state::CodeDocState;
+use crate::notes::{ChangeKind, LineChange, LineNotes};
 use crate::{CodeLook, LINE_H};
 
 /// Fixed-capacity UTF-8 stack buffer (`<= 24` bytes, `Copy`) avoiding per-line heap `String`
@@ -61,6 +62,21 @@ impl std::fmt::Write for StackKey {
         self.len = (len + bytes.len()) as u8;
         Ok(())
     }
+}
+
+const PREINTERNED_LINE_KEYS: usize = 1024;
+
+pub(super) fn line_key_rc(n: u32) -> Rc<str> {
+    let idx = n as usize;
+    if idx == 0 || idx > PREINTERNED_LINE_KEYS {
+        return Rc::from(StackKey::line(n).as_str());
+    }
+    thread_local! {
+        static CACHE: Box<[Rc<str>]> = (1..=PREINTERNED_LINE_KEYS as u32)
+            .map(|i| Rc::from(StackKey::line(i).as_str()))
+            .collect();
+    }
+    CACHE.with(|table| Rc::clone(&table[idx - 1]))
 }
 
 /// True when `line` exceeds `max_bytes` (avoiding full scans on multi-megabyte minified lines) or
@@ -195,4 +211,25 @@ pub(super) fn band_gutter_overlay(
             overlay
         },
     )
+}
+
+/// The mark at the left edge of a changed line's number cell, clear of the number: a bar the height
+/// of the line, or a dot where lines are gone. Its target is wider than its ink.
+pub(super) fn change_mark<S: 'static>(l: &CodeLook, change: LineChange, notes: Rc<dyn LineNotes<S>>, path: Rc<str>, n: u32) -> El {
+    let color = if change.agent { l.agent_changed } else { l.changed };
+    let ink = match change.kind {
+        ChangeKind::Written => el().absolute(0.0, 0.0).w(3.0).h_full(),
+        ChangeKind::Removed => el().absolute(2.5, (LINE_H - 5.0) / 2.0).size(5.0, 5.0).radius(2.5),
+    };
+    el().key("change")
+        .role("button")
+        .label(format!("Show what changed at line {n}"))
+        .tab_index(-1)
+        .absolute(0.0, 0.0)
+        .w(2.0 * l.adv - 2.0)
+        .h_full()
+        .hover(l.hover)
+        .fill(if change.current { color.alpha(0.22) } else { Color::TRANSPARENT })
+        .child(ink.fill(color))
+        .on_press(move |s: &mut S, tx: &mut Tx| notes.change_pressed(s, &path, n, tx))
 }

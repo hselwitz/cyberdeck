@@ -12,10 +12,10 @@ use opencode_ui::palette::Pal;
 
 mod gutter;
 
-use gutter::{StackKey, band_gutter_overlay, gutter_base, gutter_hitbox, line_may_break_vertically};
+use gutter::{StackKey, band_gutter_overlay, change_mark, gutter_base, gutter_hitbox, line_key_rc, line_may_break_vertically};
 use super::pose::PoseRoute;
 use super::state::{CodeDocState, Content, FileLineSelection, FileMatch};
-use crate::notes::{Handoff, LineNotes, LineRange};
+use crate::notes::{Handoff, LineChange, LineNotes, LineRange};
 use crate::{CodeLook, EDGE_FADE, LINE_H, TraceHooks, expand_tabs};
 
 const INSTANT: Anim = Anim::INSTANT;
@@ -360,21 +360,6 @@ fn row_matches_hash(st: &CodeDocState, n: u32) -> u64 {
     if out == 0 { 1 } else { out }
 }
 
-const PREINTERNED_LINE_KEYS: usize = 1024;
-
-fn line_key_rc(n: u32) -> Rc<str> {
-    let idx = n as usize;
-    if idx == 0 || idx > PREINTERNED_LINE_KEYS {
-        return Rc::from(StackKey::line(n).as_str());
-    }
-    thread_local! {
-        static CACHE: Box<[Rc<str>]> = (1..=PREINTERNED_LINE_KEYS as u32)
-            .map(|i| Rc::from(StackKey::line(i).as_str()))
-            .collect();
-    }
-    CACHE.with(|table| Rc::clone(&table[idx - 1]))
-}
-
 fn wrap_ellipses<T>(
     shown: &str,
     lead: bool,
@@ -622,6 +607,7 @@ impl<S: 'static> Inner<S> {
         let hl_hash = st.highlight_hash(n);
         let row_memo_key = StackKey::row(lid);
         let cursor = st.cursor == n;
+        let change = self.v.notes.as_ref().and_then(|notes| notes.change(s, &self.path, n));
         let hovered = st.hovered_line() == Some(n);
         memo(
             row_memo_key.as_str(),
@@ -633,13 +619,13 @@ impl<S: 'static> Inner<S> {
                 hl_hash,
                 matches,
                 notes_version,
-                (st.wrap(), self.sticky_x, self.a11y_active, selected, quiet, cursor, hovered, omit_gutter_text),
+                (st.wrap(), self.sticky_x, self.a11y_active, selected, quiet, cursor, hovered, omit_gutter_text, change),
             ),
             || {
                 let line_key = line_key_rc(n);
                 let items = self.v.notes.as_ref().map_or_else(Vec::new, |notes| notes.annotations(s, &self.pal, &self.path, Side::New, n));
                 let show_plus = hovered || cursor || commented || !items.is_empty();
-                let line = self.line_row(st, n, hl_hash, matches, selected, quiet, show_plus, omit_gutter_text);
+                let line = self.line_row(st, n, hl_hash, matches, selected, quiet, show_plus, omit_gutter_text, change);
                 let line = self.line_stop(st, n, cursor, line).key(line_key);
                 let wrap_row = col().w_full().child(line);
                 let needs_height = !omit_gutter_text
@@ -681,6 +667,7 @@ impl<S: 'static> Inner<S> {
         quiet: bool,
         show_plus: bool,
         omit_gutter_text: bool,
+        change: Option<LineChange>,
     ) -> El {
         let l = &self.look;
         let fill = if selected { l.selected } else { l.bg };
@@ -693,6 +680,7 @@ impl<S: 'static> Inner<S> {
         } else {
             gutter_base(l, st, n, fill, num_color, self.sticky_x)
         }
+        .children(change.zip(self.v.notes.clone()).map(|(c, notes)| change_mark(l, c, notes, self.path.clone(), n)))
         .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
             tx.instant();
             let st = get_mut(s);

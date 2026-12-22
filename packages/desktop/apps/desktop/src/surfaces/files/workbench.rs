@@ -3,10 +3,12 @@ mod changes;
 mod disk;
 mod editor;
 mod git;
+pub(crate) mod marks;
 mod panel;
 mod repo;
 pub(crate) use changes::decorate;
 pub(crate) use editor::pressed;
+pub(crate) use marks::{change_pressed, line_change};
 pub(crate) use panel::render;
 pub(crate) use repo::{
     changed, changed_under, count_changed, filtered, filtered_mut, open_branches, preview, request_text, session_groups, toggle_path,
@@ -38,6 +40,8 @@ pub(crate) struct Work {
     operation: changes::Operation,
     inspection: changes::Inspection,
     documents: HashMap<File, Document>,
+    marks: HashMap<File, marks::Marks>,
+    peek: marks::Peek,
     request_id: u64,
 }
 
@@ -79,6 +83,52 @@ impl Edit {
     fn paused(&self) -> bool {
         self.save != Save::Ready
     }
+
+    /// The text as the file holds it.
+    fn saved_text(&self) -> String {
+        if self.crlf { self.input.text.replace('\n', "\r\n") } else { self.input.text.to_string() }
+    }
+
+    /// Takes in what an agent wrote, as one step ⌘Z can undo, with the caret on the same text.
+    /// Not over typing that isn't saved: that is for you to settle.
+    fn follow(&mut self, disk: &str) -> bool {
+        if self.paused() || self.input.is_composing() || self.saved_text() != self.expected {
+            return false;
+        }
+        let crlf = disk.contains("\r\n") && !disk.replace("\r\n", "").contains('\n');
+        let next = if crlf { disk.replace("\r\n", "\n") } else { disk.to_owned() };
+        let old = self.input.text.to_string();
+        let (head, tail) = around(&old, &next);
+        let (end, new_end) = (old.len() - tail, next.len() - tail);
+        let moved = |at: usize| match at {
+            at if at <= head => at,
+            at if at >= end => at - end + new_end,
+            at => next.floor_char_boundary(at.min(new_end)),
+        };
+        let (anchor, focus) = (moved(self.input.anchor), moved(self.input.focus));
+        self.input.set_selection(head, end);
+        self.input.insert(&next[head..new_end]);
+        self.input.set_selection(anchor, focus);
+        self.crlf = crlf;
+        self.expected = disk.to_owned();
+        true
+    }
+}
+
+/// How many bytes `old` and `new` share at each end, in whole characters.
+fn around(old: &str, new: &str) -> (usize, usize) {
+    const BLOCK: usize = 4096;
+    let (a, b) = (old.as_bytes(), new.as_bytes());
+    let mut head = BLOCK * a.chunks_exact(BLOCK).zip(b.chunks_exact(BLOCK)).take_while(|(a, b)| a == b).count();
+    head += a[head..].iter().zip(&b[head..]).take_while(|(a, b)| a == b).count();
+    head = old.floor_char_boundary(head);
+    let (a, b) = (&a[head..], &b[head..]);
+    let mut tail = BLOCK * a.rchunks_exact(BLOCK).zip(b.rchunks_exact(BLOCK)).take_while(|(a, b)| a == b).count();
+    tail += a[..a.len() - tail].iter().rev().zip(b[..b.len() - tail].iter().rev()).take_while(|(a, b)| a == b).count();
+    while !old.is_char_boundary(old.len() - tail) {
+        tail -= 1;
+    }
+    (head, tail)
 }
 
 pub(super) fn editing_label(s: &App, owner: &str) -> String {
@@ -89,13 +139,15 @@ pub(super) fn editing_label(s: &App, owner: &str) -> String {
 /// A different session in the same checkout may have written this document.
 /// Keep the editor buffer intact even when its tab is currently hidden.
 pub(crate) fn agent_changed(s: &mut App, dir: &str, paths: &[Box<str>]) {
+    marks::written(s, dir, paths);
     let state = s.kernel.slots.get_mut(&WORK);
     for (file, d) in &mut state.documents {
         if file.dir != dir || !paths.iter().any(|path| path.as_ref() == file.path) {
             continue;
         }
         let Some(edit) = &mut d.edit else { continue };
-        if file.read().as_ref().ok() != Some(&edit.expected) {
+        let disk = file.read().ok();
+        if disk.as_ref() != Some(&edit.expected) && !disk.is_some_and(|disk| edit.follow(&disk)) {
             edit.save = Save::Conflict;
             d.error = Some("An agent changed the file on disk. Copy your text before reloading or quitting.".into());
         }
@@ -141,6 +193,11 @@ pub(crate) fn session_checkout(s: &App, info: &opencode_kit::model::SessionInfo)
 }
 
 pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
+    let marked = marks::poll(s, tx);
+    poll_run(s, tx) || marked
+}
+
+fn poll_run(s: &mut App, tx: &mut Tx) -> bool {
     let active = s.active_session_id().filter(|id| s.busy(id));
     let state = s.kernel.slots.untracked(&WORK);
     if active == state.running.as_deref() {
@@ -170,9 +227,11 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
             if let Some(d) = s.kernel.slots.get_mut(&WORK).documents.get_mut(&file) {
                 match &d.mode {
                     View::Edit => {
+                        let disk = file.read().ok();
                         if let Some(edit) = &mut d.edit
                             && !edit.paused()
-                            && file.read().as_ref().ok() != Some(&edit.expected)
+                            && disk.as_ref() != Some(&edit.expected)
+                            && !disk.is_some_and(|disk| edit.follow(&disk))
                         {
                             edit.save = Save::Conflict;
                             d.error = Some(
@@ -256,6 +315,7 @@ pub(crate) fn closed(s: &mut App, session: &str, tab: &str) {
         dir: dir.to_owned(),
         path,
     };
+    marks::closed(s, &file);
     let docs = &mut s.kernel.slots.get_mut(&WORK).documents;
     if docs
         .get(&file)
@@ -316,11 +376,7 @@ fn edited(s: &mut App, file: &File, tx: &mut Tx) {
     if edit.paused() {
         return;
     }
-    let next = if edit.crlf {
-        edit.input.text.replace('\n', "\r\n")
-    } else {
-        edit.input.text.to_string()
-    };
+    let next = edit.saved_text();
     if next == edit.expected {
         return;
     }
@@ -331,8 +387,9 @@ fn edited(s: &mut App, file: &File, tx: &mut Tx) {
                 repo::record(id, file, &edit.expected, &next, coalesce);
             }
             edit.last_session = session;
-            edit.expected = next;
+            let old = std::mem::replace(&mut edit.expected, next.clone());
             d.error = None;
+            marks::typed(s, file, &old, &next);
             repo::invalidate(s);
         }
         Err(e) => {

@@ -6,6 +6,7 @@ use crate::files::FILES;
 use crate::keymap::Bind;
 use opencode_code_view::{CodeLook, LINE_H, TAB};
 use rune::{InputPress, Key, KeyEvent, col};
+use rune_kit::code_editor::{GutterEvent, GutterPhase};
 use rune_kit::{CodeEditor, CodeLayoutOptions, CodeLayoutSnapshot, IndentStyle, SourceAnchor};
 use std::{cell::Cell, rc::Rc};
 
@@ -35,7 +36,10 @@ pub(super) fn view(s: &App, p: &Pal, sid: &str, file: File, edit: &Edit, width: 
     let number_w = number_w(&look, &edit.input.text);
     let scroll_key = editor_scroll(&file);
     let (field, keys, clicks, pos) = (file.clone(), file.clone(), file.clone(), file.clone());
+    let fills = super::marks::fills(s, p, &file, super::marks::count(&edit.input.text));
+    let marked = file.clone();
     let sid = sid.to_owned();
+    let owner = sid.clone();
     let editor = CodeEditor::new(&edit.input)
         .key(EDITOR)
         .label(format!("Edit {}", file.path))
@@ -51,6 +55,15 @@ pub(super) fn view(s: &App, p: &Pal, sid: &str, file: File, edit: &Edit, width: 
         .auto_close_pairs(true)
         .selection_style(p.field_selection)
         .plain()
+        .gutter_line_fills(fills)
+        // The press selects the line as ever, and its mark opens as it's let go.
+        .on_gutter_press(move |s: &mut App, press: GutterEvent, tx: &mut Tx| {
+            let held = press.mods.shift || press.mods.cmd || press.mods.alt;
+            if press.phase == GutterPhase::Up && press.line == press.anchor_line && press.clicks == 1 && !held {
+                peek(s, &owner, &marked, press.line, tx);
+            }
+            false
+        })
         .on_edit_opt(move |s: &mut App| doc(s, &field).edit.as_mut().map(|e| &mut e.input))
         .on_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| key(s, &sid, &keys, ev, tx))
         .on_input_press(move |s: &mut App, press: &InputPress, tx: &mut Tx| second_click(s, &clicks, press, tx))
@@ -87,10 +100,14 @@ fn rows(s: &App, sid: &str, path: &str, text: &str, width: f32) -> CodeLayoutSna
 }
 
 fn editor_scroll(file: &File) -> String { format!("deck-edit-scroll-{}/{}", file.dir, file.path) }
-fn source_scroll(sid: &str, path: &str) -> String { format!("file-code-{sid}-{path}-scroll") }
+pub(super) fn source_scroll(sid: &str, path: &str) -> String { format!("file-code-{sid}-{path}-scroll") }
 
 /// Escape leaves the editor, and Find opens in the viewer, which searches the same text.
 fn key(s: &mut App, sid: &str, file: &File, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    // An open change goes at the first key, and Escape does no more than that.
+    if super::marks::close(s, tx) && ev.key == Key::Escape {
+        return true;
+    }
     let Some(edit) = &doc(s, file).edit else { return false };
     if edit.input.is_composing() {
         return false;
@@ -111,7 +128,7 @@ fn key(s: &mut App, sid: &str, file: &File, ev: &KeyEvent, tx: &mut Tx) -> bool 
         finish(s, sid, file, tx);
         return true;
     }
-    false
+    super::marks::key(s, ev, tx)
 }
 
 /// The second click of a double-click that began in the source viewer selects the word.
@@ -136,7 +153,7 @@ fn word(text: &str, at: usize) -> std::ops::Range<usize> {
     at - before..at + after
 }
 
-fn source<'a>(s: &'a mut App, sid: &str, path: &str) -> Option<&'a mut opencode_code_view::CodeDocState> {
+pub(super) fn source<'a>(s: &'a mut App, sid: &str, path: &str) -> Option<&'a mut opencode_code_view::CodeDocState> {
     s.kernel.slots.get_mut(&FILES).sessions.get_mut(sid)?.docs.get_mut(path)
 }
 
@@ -205,16 +222,58 @@ pub(super) fn finish(s: &mut App, sid: &str, file: &File, tx: &mut Tx) {
     });
     let d = doc(s, file);
     d.mode = View::Preview;
-    let saved = d.edit.as_ref().filter(|e| e.save == Save::Ready).map(|e| e.input.text.to_string());
-    // The viewer reads the file through the service, a moment later than this.
+    show(s, sid, file);
+    reload(s, file);
+    tx.instant();
+}
+
+/// Shows the saved text in the source viewer, which reads the file through the service, a moment
+/// later than this.
+pub(super) fn show(s: &mut App, sid: &str, file: &File) {
+    let saved = doc(s, file).edit.as_ref().filter(|e| e.save == Save::Ready).map(|e| e.input.text.to_string());
     if let Some(text) = saved
         && let Some(d) = source(s, sid, &file.path)
         && !(d.line_count() == text.split('\n').count() && text.split('\n').zip(1..).all(|(row, n)| d.line(n) == Some(row)))
     {
         d.set_text(&text);
     }
-    reload(s, file);
+}
+
+/// Puts the caret at the start of line `line`, from 0, and that line `above` points down the view.
+pub(super) fn reveal(s: &mut App, sid: &str, file: &File, line: usize, above: f32, tx: &mut Tx) {
+    let Some(edit) = &mut doc(s, file).edit else { return };
+    edit.input.set_caret(edit.input.line_range(line).start);
+    let (at, sid) = (file.clone(), sid.to_owned());
+    tx.read_presented(editor_scroll(file), move |s: &mut App, frame, tx| {
+        let Some((frame, _)) = frame else { return };
+        let Some(text) = doc(s, &at).edit.as_ref().map(|e| e.input.text.to_string()) else { return };
+        let y = rows(s, &sid, &at.path, &text, frame[2]).scroll_y_for_anchor(SourceAnchor::new(line, 0, 0, above));
+        tx.scroll_to_y(editor_scroll(&at), y);
+        tx.instant();
+    });
+    focus(tx);
     tx.instant();
+}
+
+/// Opens the change marked on line `line`, from 0, under that line.
+fn peek(s: &mut App, sid: &str, file: &File, line: usize, tx: &mut Tx) {
+    if !super::marks::marked(s, file, line) {
+        return;
+    }
+    let (at, sid) = (file.clone(), sid.to_owned());
+    tx.read_presented(editor_scroll(file), move |_: &mut App, frame, tx| {
+        let Some((frame, _)) = frame else { return };
+        tx.read_scroll_offset(editor_scroll(&at), move |s: &mut App, pos, tx| {
+            let Some(text) = doc(s, &at).edit.as_ref().map(|e| e.input.text.to_string()) else { return };
+            let top = rows(s, &sid, &at.path, &text, frame[2]).scroll_y_for_anchor(SourceAnchor::new(line, 0, 0, 0.0));
+            let y = frame[1] + top - pos.map_or(0.0, |p| p.offset[1]);
+            // The press selected the line, which the next key would replace.
+            if let Some(edit) = &mut doc(s, &at).edit {
+                edit.input.set_caret(edit.input.line_range(line).start);
+            }
+            super::marks::open(s, &sid, at, line, [frame[0], y, 14.0, LINE_H], tx);
+        });
+    });
 }
 
 fn keep_position(file: &File, y: f32) {

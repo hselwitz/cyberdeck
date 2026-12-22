@@ -641,6 +641,17 @@ impl Feature<App> for FilesFeature {
                 .keybind("mod+alt+f")
                 .when(explorer::can_search),
         );
+        builder.add_command(
+            opencode_kernel::CommandEntry::<App>::new(workbench::marks::NEXT, "Next change in file", crate::commands::order::FILE_CHANGE_NEXT, workbench::marks::next)
+                .keybind(workbench::marks::NEXT_KEY)
+                .when(workbench::marks::can_jump),
+        );
+        builder.add_command(
+            opencode_kernel::CommandEntry::<App>::new(workbench::marks::PREVIOUS, "Previous change in file", crate::commands::order::FILE_CHANGE_PREVIOUS, workbench::marks::previous)
+                .keybind(workbench::marks::PREVIOUS_KEY)
+                .when(workbench::marks::can_jump),
+        );
+        builder.register_overlay(workbench::marks::overlay());
         builder.register_escape_layer(opencode_kernel::EscapeLayer::<App>::new(
             "escape.files.navigator",
             crate::overlays::escape_band::CHROME,

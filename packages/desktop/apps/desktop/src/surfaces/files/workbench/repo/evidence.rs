@@ -35,6 +35,9 @@ struct Edit {
     removed: Option<Box<[Hash]>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     inserted: Option<Box<[Hash]>>,
+    /// A tool's patch, rather than a save from the editor. Only saves are stored.
+    #[serde(skip)]
+    agent: bool,
 }
 impl Edit {
     fn from_part(part: &Block, time: i64) -> Self {
@@ -46,6 +49,7 @@ impl Edit {
             time,
             removed: None,
             inserted: None,
+            agent: true,
         }
     }
 }
@@ -101,6 +105,7 @@ pub(in super::super) fn record(session: &str, file: &File, old: &str, new: &str,
         time,
         removed: multiline(&before),
         inserted: multiline(&after),
+        agent: false,
     };
     if coalesce
         && !before.is_empty()
@@ -127,6 +132,8 @@ pub(super) enum Origin {
 pub(super) struct Pick {
     pub file: Change,
     pub origins: Vec<Origin>,
+    /// The blocks a tool touched last, rather than the editor.
+    pub agent: Vec<bool>,
     pub checked: Vec<bool>,
     ids: Vec<Hash>,
 }
@@ -192,8 +199,10 @@ impl Checks {
     }
 }
 
-fn matches(edits: &[Edit], part: &Block) -> bool {
+/// The newest of the edits that made `part`, when together they account for all of it.
+fn matches<'a>(edits: &'a [Edit], part: &Block) -> Option<&'a Edit> {
     let expected = hash(&part.old);
+    let mut newest = None;
     let mut after = hash(&part.new);
     let mut line = part.at;
     for edit in edits.iter().rev() {
@@ -201,19 +210,20 @@ fn matches(edits: &[Edit], part: &Block) -> bool {
             continue;
         }
         if edit.after != after {
-            return false;
+            return None;
         }
+        newest = newest.or(Some(edit));
         if edit.before == expected {
-            return true;
+            return newest;
         }
         // Empty text has no identity to chain a deletion to an unrelated insertion.
         if edit.before == hash("") {
-            return false;
+            return None;
         }
         after = edit.before;
         line = edit.line;
     }
-    false
+    None
 }
 
 // Git represents a new file as one insertion. Starting with that exact file,
@@ -325,11 +335,12 @@ impl History<'_> {
         }
     }
 
-    fn origins(self, file: &Change) -> Vec<Origin> {
+    /// Where each block came from, and whether a tool touched it last.
+    fn origins(self, file: &Change) -> Vec<(Origin, bool)> {
         let mut edits = match self {
-            Self::Done(origin) => return vec![origin; file.parts.len()],
-            Self::Added { added, .. } if added.opaque => return vec![Origin::Review],
-            Self::Added { lines: Some(_), .. } => return vec![Origin::Review],
+            Self::Done(origin) => return vec![(origin, false); file.parts.len()],
+            Self::Added { added, .. } if added.opaque => return vec![(Origin::Review, false)],
+            Self::Added { lines: Some(_), .. } => return vec![(Origin::Review, false)],
             Self::Added { saves, .. } => saves,
             Self::Blocks(mut edits) => {
                 edits.reverse();
@@ -341,13 +352,9 @@ impl History<'_> {
             .iter()
             .map(|part| {
                 if edits.is_empty() {
-                    return Origin::Other;
+                    return (Origin::Other, false);
                 }
-                if matches(&edits, part) {
-                    Origin::Session
-                } else {
-                    Origin::Review
-                }
+                matches(&edits, part).map_or((Origin::Review, false), |edit| (Origin::Session, edit.agent))
             })
             .collect()
     }
@@ -517,6 +524,7 @@ pub(super) async fn collect(
         .into_iter()
         .zip(origins)
         .map(|(file, origins)| {
+            let (origins, agent): (Vec<_>, Vec<_>) = origins.into_iter().unzip();
             let checked = origins.iter().map(|o| *o == Origin::Session).collect();
             // Compute identities off the UI thread. Use the HEAD position:
             // an unrelated insertion can shift the working-tree line.
@@ -543,6 +551,7 @@ pub(super) async fn collect(
             Pick {
                 file,
                 origins,
+                agent,
                 checked,
                 ids,
             }

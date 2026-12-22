@@ -57,6 +57,9 @@ pub struct CodeLook {
     pub match_bg: Color,
     pub active_match_bg: Color,
     pub accent: Color,
+    /// The mark beside a line changed since the last commit, and beside one an agent changed.
+    pub changed: Color,
+    pub agent_changed: Color,
     pub syntax: SyntaxTheme,
     pub version: u64,
 }
@@ -113,6 +116,8 @@ impl CodeLook {
             match_bg: tint(bg, p.warning, if dark { 0.28 } else { 0.22 }),
             active_match_bg: tint(bg, p.warning, if dark { 0.48 } else { 0.38 }),
             accent: p.info,
+            changed: p.muted,
+            agent_changed: p.accent,
             // Desktop colours code with its own theme's `syntax-*` tokens in every theme
             // (`OpenCodeTheme`), the default's included.
             syntax: p.syntax.syntax(SyntaxTheme::from_kit(k), p.diff_add, p.diff_del),

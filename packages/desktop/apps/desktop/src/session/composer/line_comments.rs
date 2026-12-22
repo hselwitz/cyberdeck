@@ -82,6 +82,14 @@ impl LineCommentsHost for App {
         crate::files::workbench::pressed(self, session, path, line, tx);
     }
 
+    fn source_change(&self, session: &str, path: &str, line: u32) -> Option<opencode_code_view::notes::LineChange> {
+        crate::files::workbench::line_change(self, session, path, line)
+    }
+
+    fn source_change_pressed(&mut self, session: &str, path: &str, line: u32, tx: &mut Tx) {
+        crate::files::workbench::change_pressed(self, session, path, line, tx);
+    }
+
     fn active_server(&self) -> ServerKey {
         crate::servers::runtime::active(self).clone()
     }

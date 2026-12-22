@@ -6,7 +6,7 @@
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use opencode_code_view::notes::{Handoff, LineNotes, diff_range};
+use opencode_code_view::notes::{Handoff, LineChange, LineNotes, diff_range};
 use opencode_code_view::{CodeDocState, DiffDocState, FileLineSelection};
 use opencode_kit::servers::ServerKey;
 use rune::{El, Tx};
@@ -153,6 +153,14 @@ impl<H: LineCommentsHost + 'static> LineNotes<H> for Notes {
         if self.surface == Surface::Files {
             s.source_pressed(&self.session, path, line, tx);
         }
+    }
+
+    fn change(&self, s: &H, path: &str, line: u32) -> Option<LineChange> {
+        (self.surface == Surface::Files).then(|| s.source_change(&self.session, path, line)).flatten()
+    }
+
+    fn change_pressed(&self, s: &mut H, path: &str, line: u32, tx: &mut Tx) {
+        s.source_change_pressed(&self.session, path, line, tx);
     }
 
     fn plus(&self, s: &mut H, path: &str, side: Option<Side>, line: u32, tx: &mut Tx) {

@@ -23,6 +23,7 @@ pub mod view;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use opencode_code_view::notes::LineChange;
 use opencode_kit::model::CommentOrigin;
 use opencode_kit::servers::ServerKey;
 use opencode_ui::popup::Menu;
@@ -67,6 +68,9 @@ pub trait LineCommentsHost: QuoteHost + opencode_kernel::AppEnv {
 
     /// A mouse click on line `line` of `path` in session `session`'s file viewer.
     fn source_pressed(&mut self, _session: &str, _path: &str, _line: u32, _tx: &mut Tx) {}
+    /// How a line of a file in the Files view changed since the last commit, and a click on its mark.
+    fn source_change(&self, _session: &str, _path: &str, _line: u32) -> Option<LineChange> { None }
+    fn source_change_pressed(&mut self, _session: &str, _path: &str, _line: u32, _tx: &mut Tx) {}
 
     /// Active server key currently checked out by the host.
     fn active_server(&self) -> ServerKey {

@@ -94,6 +94,24 @@ pub enum Handoff {
     Unselected(LineRange),
 }
 
+/// How a line differs from the last commit, for the mark beside its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LineChange {
+    pub kind: ChangeKind,
+    /// An agent wrote it, rather than you or another program.
+    pub agent: bool,
+    /// The change last jumped to.
+    pub current: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChangeKind {
+    /// The line is new or changed: a bar.
+    Written,
+    /// Lines before this one are gone: a dot.
+    Removed,
+}
+
 /// The host of a view's line comments. `path` is the file the lines belong to.
 pub trait LineNotes<S> {
     fn text_selection(&self, s: &mut S, viewer: &str, dragging: bool, selected: Option<(&str, LineRange, bool)>, tx: &mut Tx);
@@ -111,6 +129,10 @@ pub trait LineNotes<S> {
     fn handoff(&self, s: &mut S, path: &str, h: Handoff, tx: &mut Tx);
     /// A mouse click on line `line`'s code that selected nothing.
     fn pressed(&self, _s: &mut S, _path: &str, _line: u32, _tx: &mut Tx) {}
+    /// How line `line` of a file changed since the last commit.
+    fn change(&self, _s: &S, _path: &str, _line: u32) -> Option<LineChange> { None }
+    /// A click on that line's mark.
+    fn change_pressed(&self, _s: &mut S, _path: &str, _line: u32, _tx: &mut Tx) {}
     /// The gutter's `+` on line `line` (`draft.opened`).
     fn plus(&self, s: &mut S, path: &str, side: Option<Side>, line: u32, tx: &mut Tx);
     /// Whether the `+` stays hidden under a pointer that hasn't moved since a box opened or

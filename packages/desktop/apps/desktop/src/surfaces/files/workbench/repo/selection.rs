@@ -155,7 +155,8 @@ pub(super) fn base(dir: &str, status: &Status) -> Result<String> {
     }
     Ok(status.head.clone())
 }
-fn read(dir: &str, index: Option<&Path>, base: &str, staged: bool) -> Result<Vec<Change>> {
+/// The changes under `path` from `base`, or from the index without one, to the files on disk.
+pub(super) fn read(dir: &str, index: Option<&Path>, base: Option<&str>, path: &str, staged: bool) -> Result<Vec<Change>> {
     let mut args = vec![
         "diff",
         "--relative",
@@ -174,7 +175,8 @@ fn read(dir: &str, index: Option<&Path>, base: &str, staged: bool) -> Result<Vec
     if staged {
         args.push("--cached")
     }
-    args.extend([base, "--", "."]);
+    args.extend(base);
+    args.extend(["--", path]);
     let raw = command(dir, index, &args, None)?;
     if raw.is_empty() {
         return Ok(vec![]);
@@ -244,7 +246,7 @@ pub(super) fn scan(dir: &str, s: &Status) -> Result<Vec<Change>> {
         &["add", "--intent-to-add", "--", "."],
         None,
     )?;
-    let mut files = read(dir, Some(&index.0), &base, false)?;
+    let mut files = read(dir, Some(&index.0), Some(&base), ".", false)?;
     additions::scan(dir, &index.0, &base, &mut files)?;
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
@@ -396,7 +398,7 @@ pub(super) fn commit(dir: &str, s: &Status, selected: &[Change], message: &str) 
     } else {
         command(dir, Some(&restored.0), &["read-tree", &base], None)?;
     }
-    let staged = read(dir, Some(&restored.0), &base, true)?;
+    let staged = read(dir, Some(&restored.0), Some(&base), ".", true)?;
     for file in selected {
         let path = &file.path;
         let fresh = current.iter().find(|f| &f.path == path).filter(|f| {

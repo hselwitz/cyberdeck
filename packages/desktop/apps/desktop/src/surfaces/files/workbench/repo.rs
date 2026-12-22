@@ -4,6 +4,7 @@ mod additions;
 mod driver;
 mod evidence;
 mod filter;
+mod live;
 mod selection;
 mod view;
 
@@ -507,6 +508,9 @@ fn start(s: &mut App, action: Action, tx: &mut Tx) {
                 crate::status_toast::fail(s, opencode_i18n::t!("ui.git.reviewFailed"), error.to_string());
             }
             let status_changed = synced.as_ref().is_some_and(|next| *next != state(s).status);
+            if status_changed {
+                super::marks::outdate(s, &dir);
+            }
             let shown = s.side_tab_visible(crate::review::REVIEW_KEY);
             let rescan = shown && status_changed && matches!(result, Ok(Response::Status));
             let repo = edit(s);
@@ -671,6 +675,7 @@ fn wait<T>(_: impl Future<Output = Result<T>>) -> Result<T> {
 }
 
 pub(super) use evidence::record;
+pub(super) use live::{Block, Found, changes};
 pub(crate) use view::preview;
 pub(super) use view::{actions, added, block_checkbox, file_checkbox, panel};
 pub(crate) use view::toggle_path;

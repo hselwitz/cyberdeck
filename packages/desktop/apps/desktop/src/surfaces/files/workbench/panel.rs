@@ -68,6 +68,7 @@ fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -
                 .min_w(0.0)
                 .truncate_head(),
         )
+        .children(super::marks::bar(s, p, ctx.session_id, &file, width))
         .children((shown == Shown::Preview).then(|| {
             chip(
                 p,
@@ -214,6 +215,17 @@ pub(super) fn load_editor(s: &mut App, file: &File, discard: bool, tx: &mut Tx) 
     if local(s) != Some(&file.dir) {
         return;
     }
+    tx.instant();
+    if !load(s, file, discard) {
+        return;
+    }
+    doc(s, file).mode = View::Edit;
+    s.promote_preview_tab(&crate::files::data::file_tab_key(&file.path));
+    editor::focus(tx);
+}
+
+/// Reads `file` into its editor's text, unless that already holds it or edits are paused there.
+pub(super) fn load(s: &mut App, file: &File, discard: bool) -> bool {
     let d = doc(s, file);
     if discard || !d.edit.as_ref().is_some_and(Edit::paused) {
         let disk = match file.read() {
@@ -221,8 +233,7 @@ pub(super) fn load_editor(s: &mut App, file: &File, discard: bool, tx: &mut Tx) 
             Err(err) => {
                 if let Some(edit) = &mut d.edit { edit.save = Save::Conflict; }
                 d.error = Some(err.to_string());
-                tx.instant();
-                return;
+                return false;
             }
         };
         if discard || d.edit.as_ref().is_none_or(|e| e.expected != disk) {
@@ -245,8 +256,5 @@ pub(super) fn load_editor(s: &mut App, file: &File, discard: bool, tx: &mut Tx) 
         }
         d.error = None;
     }
-    d.mode = View::Edit;
-    s.promote_preview_tab(&crate::files::data::file_tab_key(&file.path));
-    editor::focus(tx);
-    tx.instant();
+    true
 }
