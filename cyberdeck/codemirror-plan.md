@@ -1,5 +1,7 @@
 # CodeMirror 6 integration plan
 
+> Not going ahead. The workbench uses Rune's native code editor instead. See the [workbench walkthrough](../CYBERDECK.md#right-workbench).
+
 Proposed for the local macOS workbench. The first milestone is an offline, disposable editor inside the real Cyberdeck window. The first release replaces the text field in **Edit**. Opening a file still starts in **Preview**.
 
 ## What a user gets

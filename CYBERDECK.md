@@ -20,7 +20,7 @@ Cyberdeck routes `generate_image` through the Codex CLI bundled with ChatGPT for
 
 ## Right workbench
 
-Click **Files** at the top right to browse the project. Click a folder to expand it, click a file to preview it, or double-click to keep it open. Choosing **Edit** also keeps the tab. Closing the last file in an otherwise empty workbench returns to the tree.
+Click **Files** at the top right to browse the project. Click a folder to expand it, click a file to preview it, or double-click to keep it open. Editing it also keeps the tab. Closing the last file in an otherwise empty workbench returns to the tree.
 
 ![The Activity shortcut session beside a Rust source preview and the pinned Cyberdeck file tree](cyberdeck/readme/workbench.png)
 
@@ -31,7 +31,7 @@ Click **Files** at the top right to browse the project. Click a folder to expand
 
 ## Editing and review
 
-Open a local file and choose **Edit** for plain text with line numbers. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). **Preview** returns to the original viewer. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works in both Preview and Edit. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
+Open a local code file and click in the text to start typing there. The editor keeps your place, colors and wrapping, matches brackets, follows the file's indentation, and places extra cursors with ⌘-click. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). Press **Esc** or choose **Done** to go back to reading, where you can select text and comment on lines. ⌘F searches from either one. Files with a rendered view, such as Markdown, keep **Preview** and **Edit** buttons. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works while reading and editing. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and tasks. Links and Git metadata are protected. If another writer changes the file, autosave pauses. Copy your pending text before choosing **Discard edits and reload** or quitting.
 
 Click **Changes** beside Terminal to review the checkout, even before sending a prompt. Its number is the count of changed files. The panel opens on the first text file this conversation changed, or on the first in the list when it changed none. In a conversation, **Review** on the **Changed files** card opens the first reported file. If the card is hidden, enable **Settings → Timeline → Changed files**. **View diff** in a file tab opens the same review. In a narrow pane this button reads **Diff**. Changes updates automatically while open. Finishing a run keeps your current tab in place.
 
@@ -184,7 +184,7 @@ echo "$demo"
 
 Before sending anything, open **Files** in the top right and select `double.mjs`. Press ⌥⌘F, search for `n + 1` and select the match. Check that ⌘P finds the same file and **Terminal** starts in the fixture directory. Widen the workbench, pin the tree and drag its divider. Narrow the workbench and reopen **Files**. Press Escape to return to the source. Hide and reopen each pane. Check that the document stays open and the sidebar still shows conversations. Select **New task** and confirm the fixture files disappear. Switch back using the folder name and confirm the file returns.
 
-Choose **Edit**, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Leave Files Changed open and edit the file in Terminal. Confirm the diff updates, then restore the original text.
+Click in the code, change the constant and verify the file from Terminal without leaving the editor. Check undo and redo. In **Files Changed**, undo the block using its arrow, choose **Redo**, then confirm **Revert file**. Verify that Git reports a clean tree. Leave Files Changed open and edit the file in Terminal. Confirm the diff updates, then restore the original text.
 
 Select a tool-capable model and Build. Ask it to read double.mjs and edit only that file so double returns twice its input, without shell commands. Confirm that the current tab stays open when the session becomes idle. Open **Files Changed**. Check that the matching block is selected, then toggle **This session** to filter the diff. Inspect the tool results and edited source before running it.
 
@@ -207,6 +207,6 @@ Let one run finish in the background. Open its result and check that the green d
 
 ### Workspace awareness
 
-In a disposable checkout that asks before edits, leave a file in **Edit** and start an agent edit of the same file in a second session. Check the explorer dot and toolbar. Type a line while approval is pending and verify it stays off disk. Deny the edit and choose **Resume saving**. Repeat with approval, verify both versions, then copy your text and reload. Follow **View changes** to the file in Git review.
+In a disposable checkout that asks before edits, leave a file open for editing and start an agent edit of the same file in a second session. Check the explorer dot and toolbar. Type a line while approval is pending and verify it stays off disk. Deny the edit and choose **Resume saving**. Repeat with approval, verify both versions, then copy your text and reload. Follow **View changes** to the file in Git review.
 
 Enable **Background sessions** and switch to another workspace. Check the selected alerts for a question, permission, completion and failure. Verify that focus stays in the current workspace until you open an alert. Restore the original notification preferences.
