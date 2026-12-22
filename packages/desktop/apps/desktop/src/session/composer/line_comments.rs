@@ -78,6 +78,10 @@ impl LineCommentsHost for App {
         self.kernel.slots.get_mut(&LINE_COMMENTS)
     }
 
+    fn source_pressed(&mut self, session: &str, path: &str, line: u32, tx: &mut Tx) {
+        crate::files::workbench::pressed(self, session, path, line, tx);
+    }
+
     fn active_server(&self) -> ServerKey {
         crate::servers::runtime::active(self).clone()
     }

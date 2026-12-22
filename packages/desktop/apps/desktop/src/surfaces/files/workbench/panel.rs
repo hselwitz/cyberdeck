@@ -1,8 +1,9 @@
 use super::{
-    App, Document, Edit, El, File, LABEL, META, Pal, TextEdit, TextStyle, Tx, View, Save, WORK, chip,
-    col, doc, edited, local, reload, row, text,
+    App, Document, Edit, El, File, LABEL, META, Pal, TextEdit, Tx, View, Save, WORK, chip,
+    col, doc, edited, editor, local, reload, row, text,
 };
 use crate::files::explorer;
+use crate::files::viewer::{Shown, shown};
 use opencode_feature_panels::PanelViewCtx;
 use opencode_ui::focus::FocusExt;
 use rune::el;
@@ -47,6 +48,8 @@ fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -
     let owner = crate::shell::activity::editing(s, dir, path);
     let preview_file = file.clone();
     let edit_file = file.clone();
+    let sid = ctx.session_id.to_owned();
+    let shown = shown(s, ctx.session_id, path);
     let diff_file = file.clone();
     let mut bar = row()
         .w_full()
@@ -65,7 +68,7 @@ fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -
                 .min_w(0.0)
                 .truncate_head(),
         )
-        .child(
+        .children((shown == Shown::Preview).then(|| {
             chip(
                 p,
                 "deck-preview",
@@ -82,14 +85,25 @@ fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -
                 }
                 reload(s, &preview_file);
                 tx.instant();
-            }),
-        )
-        .child(
-            chip(p, "deck-edit", "Edit", edit)
-                .role("tab")
-                .checked(edit)
-                .on_press(move |s: &mut App, tx: &mut Tx| begin(s, &edit_file, tx)),
-        )
+            })
+        }))
+        .children((edit || shown != Shown::Media).then(|| {
+            let preview = shown == Shown::Preview;
+            let label = if edit && !preview { "Done" } else { "Edit" };
+            let chip = chip(p, "deck-edit", label, edit && preview)
+                .on_press(move |s: &mut App, tx: &mut Tx| {
+                    if !edit {
+                        editor::enter(s, &sid, edit_file.clone(), None, tx);
+                    } else if !preview {
+                        editor::finish(s, &sid, &edit_file, tx);
+                    }
+                });
+            match (preview, edit) {
+                (true, _) => chip.role("tab").checked(edit),
+                (false, true) => chip.help("Stop editing (Esc)"),
+                (false, false) => chip.help("Edit this file, or click in the code"),
+            }
+        }))
         .children((!opencode_kit::path::is_scratch(dir)).then(|| {
             chip(
                 p,
@@ -189,18 +203,14 @@ fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -
             })));
     }
     let content = match (&d.mode, &d.edit) {
-        (View::Edit, Some(edit)) => editor(p, file, edit),
+        (View::Edit, Some(edit)) => editor::view(s, p, ctx.session_id, file, edit, width),
         _ => crate::plugin_host::panels::render(s, p, ctx),
     };
     outer.child(content)
 }
 
-pub(super) fn begin(s: &mut App, file: &File, tx: &mut Tx) {
-    load_editor(s, file, false, tx);
-}
-
 // Only an explicit discard can replace a paused buffer, and only after a successful read.
-fn load_editor(s: &mut App, file: &File, discard: bool, tx: &mut Tx) {
+pub(super) fn load_editor(s: &mut App, file: &File, discard: bool, tx: &mut Tx) {
     if local(s) != Some(&file.dir) {
         return;
     }
@@ -217,64 +227,26 @@ fn load_editor(s: &mut App, file: &File, discard: bool, tx: &mut Tx) {
         };
         if discard || d.edit.as_ref().is_none_or(|e| e.expected != disk) {
             let crlf = disk.contains("\r\n") && !disk.replace("\r\n", "").contains('\n');
+            let mut input = TextEdit::new(if crlf {
+                disk.replace("\r\n", "\n")
+            } else {
+                disk.clone()
+            });
+            input.set_caret(0);
             d.edit = Some(Edit {
-                input: TextEdit::new(if crlf {
-                    disk.replace("\r\n", "\n")
-                } else {
-                    disk.clone()
-                }),
+                input,
+                indent: editor::indent(&disk),
                 expected: disk,
                 last_session: None,
                 crlf,
                 save: Save::Ready,
+                clicked: None,
             });
         }
         d.error = None;
     }
     d.mode = View::Edit;
     s.promote_preview_tab(&crate::files::data::file_tab_key(&file.path));
-    tx.focus_when_shown("deck-editor", false);
+    editor::focus(tx);
     tx.instant();
-}
-
-fn editor(p: &Pal, file: File, edit: &Edit) -> El {
-    let key = file.clone();
-    let pos = file.clone();
-    let font = TextStyle::new(13.0, 440.0).mono().lh(20.0);
-    let lines = edit.input.text.bytes().filter(|b| *b == b'\n').count() + 1;
-    let nums = (1..=lines)
-        .map(|i| i.to_string())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let input = session_view::style::field(&edit.input, font)
-        .key("deck-editor")
-        .label(format!("Edit {}", file.path))
-        .spellcheck(false)
-        .selection_style(p.field_selection)
-        .color(p.text)
-        .line_home_end(true)
-        .return_inserts_newline(true)
-        .nowrap()
-        .dir(rune::Direction::Ltr)
-        .grow(1.0)
-        .min_w(0.0)
-        .on_edit(move |s: &mut App| &mut doc(s, &key).edit.as_mut().unwrap().input)
-        .on_input_change(move |s: &mut App, tx: &mut Tx| edited(s, &file, tx));
-    let scroll_key = format!("deck-edit-scroll-{}/{}", pos.dir, pos.path);
-    let area = col()
-        .key(scroll_key.clone())
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll_xy()
-        .child(
-            row()
-                .w_full()
-                .gap(12.0)
-                .padding(12.0)
-                .child(text(nums).font(font).color(p.faint).a11y_hidden())
-                .child(el().w(1.0).fill(p.border_muted))
-                .child(input),
-        );
-    super::scroll(area, scroll_key, &pos.dir, &pos.path, false)
 }

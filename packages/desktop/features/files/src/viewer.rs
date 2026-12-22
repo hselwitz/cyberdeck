@@ -45,6 +45,31 @@ pub fn workbench_actions<H: FilesHost + PopupHost + 'static>(
         s.popup().open_at("files-artifact-menu"), compact)
 }
 
+/// What a workbench tab shows for a file, which decides how it is edited.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    /// Its own text, edited where it stands.
+    Source,
+    /// A rendering (Markdown, a table, a page), with the text behind it.
+    Preview,
+    /// No text to edit: a picture, a video, a PDF or other bytes.
+    Media,
+}
+
+pub fn shown<H: FilesHost>(s: &H, sid: &str, path: &str) -> Shown {
+    let Some(ws) = s.files().sessions.get(sid).filter(|ws| session_matches(s, ws, sid)) else {
+        return Shown::Source;
+    };
+    if ws.previewable(path) {
+        return Shown::Preview;
+    }
+    let binary = ws.docs.get(path).is_some_and(|d| d.content().is_binary());
+    if binary || image::showing(ws, path).is_some() || ws.videos.contains_key(path) || ws.pdfs.contains_key(path) {
+        return Shown::Media;
+    }
+    Shown::Source
+}
+
 fn host_session_matches(host: &dyn FilesHost, sid: &str) -> bool {
     host.files_untracked().sessions.get(sid).is_some_and(|w| session_matches(host, w, sid))
 }

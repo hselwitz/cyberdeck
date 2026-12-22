@@ -738,7 +738,7 @@ impl<S: 'static> Inner<S> {
                 let tap_path = self.path.clone();
                 code_col_base(l, st, n).on_background_press(move |s: &mut S, tx: &mut Tx| {
                     if !tx.touch_tap() {
-                        return;
+                        return if let Some(notes) = &notes { notes.pressed(s, &tap_path, n, tx) };
                     }
                     let st = get_mut(s);
                     let before = st.selection().map(file_range);

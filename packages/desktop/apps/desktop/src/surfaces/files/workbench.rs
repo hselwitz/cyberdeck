@@ -1,10 +1,12 @@
 //! Native checkout tools. Preview and remote documents keep the existing file plugin.
 mod changes;
 mod disk;
+mod editor;
 mod git;
 mod panel;
 mod repo;
 pub(crate) use changes::decorate;
+pub(crate) use editor::pressed;
 pub(crate) use panel::render;
 pub(crate) use repo::{
     changed, changed_under, count_changed, filtered, filtered_mut, open_branches, preview, request_text, session_groups, toggle_path,
@@ -56,10 +58,14 @@ enum View {
 
 struct Edit {
     input: TextEdit,
+    indent: rune_kit::code_editor::IndentStyle,
     expected: String,
     last_session: Option<String>,
     crlf: bool,
     save: Save,
+    /// When a click in the viewer opened the editor, until its next press: a second click
+    /// close behind it makes a double-click, which the two views would otherwise split.
+    clicked: Option<rune::time::Instant>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -363,10 +369,12 @@ fn reload(s: &mut App, file: &File) {
     }
 }
 
+fn position(dir: &str, path: &str) -> String { format!("cyberdeck.position.{dir}/{path}") }
+
 /// Share the last reading position between the source viewer and the inline editor.
 /// A search jump already has an explicit line target and takes precedence.
 pub(super) fn scroll(viewport: El, key: String, dir: &str, path: &str, selected: bool) -> El {
-    let store = format!("cyberdeck.position.{dir}/{path}");
+    let store = position(dir, path);
     let load = store.clone();
     viewport
         .on_mount_any(move |tx| {

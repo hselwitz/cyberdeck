@@ -192,7 +192,7 @@ pub(crate) fn decorate(
                         .on_press(move |s: &mut App, tx: &mut Tx| {
                             if local(s) == Some(&edit.dir) {
                                 s.open_workspace_file(&edit.path, false, None, tx);
-                                super::panel::begin(s, &edit, tx);
+                                super::panel::load_editor(s, &edit, false, tx);
                             }
                         }),
                 );
@@ -441,7 +441,7 @@ pub(super) fn panel(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, dir: &str) -> El {
                         .on_press(move |s: &mut App, tx: &mut Tx| {
                             if local(s) == Some(&edit.dir) {
                                 s.open_workspace_file(&edit.path, false, None, tx);
-                                super::panel::begin(s, &edit, tx);
+                                super::panel::load_editor(s, &edit, false, tx);
                             }
                         }),
                 );

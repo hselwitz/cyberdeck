@@ -109,6 +109,8 @@ pub trait LineNotes<S> {
     fn annotations(&self, s: &S, p: &Pal, path: &str, side: Side, line: u32) -> Vec<El>;
     /// The view's selection changed under a gesture, or the gesture ended.
     fn handoff(&self, s: &mut S, path: &str, h: Handoff, tx: &mut Tx);
+    /// A mouse click on line `line`'s code that selected nothing.
+    fn pressed(&self, _s: &mut S, _path: &str, _line: u32, _tx: &mut Tx) {}
     /// The gutter's `+` on line `line` (`draft.opened`).
     fn plus(&self, s: &mut S, path: &str, side: Option<Side>, line: u32, tx: &mut Tx);
     /// Whether the `+` stays hidden under a pointer that hasn't moved since a box opened or

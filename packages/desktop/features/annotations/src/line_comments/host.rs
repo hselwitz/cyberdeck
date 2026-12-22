@@ -149,6 +149,12 @@ impl<H: LineCommentsHost + 'static> LineNotes<H> for Notes {
         handoff_impl(self, s, path, h, tx);
     }
 
+    fn pressed(&self, s: &mut H, path: &str, line: u32, tx: &mut Tx) {
+        if self.surface == Surface::Files {
+            s.source_pressed(&self.session, path, line, tx);
+        }
+    }
+
     fn plus(&self, s: &mut H, path: &str, side: Option<Side>, line: u32, tx: &mut Tx) {
         plus_impl(self, s, path, side, line, tx);
     }

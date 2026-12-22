@@ -65,6 +65,9 @@ pub trait LineCommentsHost: QuoteHost + opencode_kernel::AppEnv {
     /// Line-comments state (tracked write — callers only invoke when mutating).
     fn line_comments_mut(&mut self) -> &mut LineComments;
 
+    /// A mouse click on line `line` of `path` in session `session`'s file viewer.
+    fn source_pressed(&mut self, _session: &str, _path: &str, _line: u32, _tx: &mut Tx) {}
+
     /// Active server key currently checked out by the host.
     fn active_server(&self) -> ServerKey {
         ServerKey::sidecar()
