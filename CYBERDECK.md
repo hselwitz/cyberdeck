@@ -103,6 +103,8 @@ The window header keeps the project and workbench controls available when you hi
 
 The session title shows the current run state. Click **CTX** in the bottom status bar for the token breakdown. The meter includes cost when the provider reports spend. For supported subscription providers, the rings in the sidebar show the amount used. Click them for reset times.
 
+A faint dot grid sits behind Home, the new session page and the margins of a conversation. It fades out before the text, and goes when the conversation fills its panel. On a new session in a large enough window, the dots also draw the project’s icon in its color.
+
 Graphite starts in dark mode. Use Settings → Appearance to switch to light mode, choose another palette or customize fonts. SF Pro is the default interface typeface on macOS. JetBrains Mono is bundled for code, with its SIL license in the app resources. Set Terminal Font to JetBrains Mono for the same face in the terminal. The upstream wordmark interaction is accessible with `open ~/Applications/Cyberdeck.app --args --upstream-wordmark` after quitting.
 
 ## Launch and develop
