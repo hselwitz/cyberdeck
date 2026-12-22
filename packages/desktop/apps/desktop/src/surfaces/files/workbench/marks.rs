@@ -19,6 +19,7 @@ pub(crate) const PREVIOUS_KEY: &str = "mod+alt+up";
 const KEEP: usize = 24;
 /// A scan waits this long for typing to pause.
 const PAUSE: Duration = Duration::from_millis(120);
+const LAYOUT: Duration = Duration::from_millis(60);
 /// The rows a jump leaves above the change, as [`opencode_code_view::CodeDocState::scroll_to_line`] does.
 const LEAD: f32 = 3.0;
 
@@ -83,6 +84,15 @@ impl Scan {
 }
 
 impl Marks {
+    /// The marks of lines changed both here and on disk.
+    pub(super) fn overlap(blocks: Vec<repo::Block>) -> Self {
+        Self { scan: Scan::Fresh, blocks, ..Self::default() }
+    }
+
+    pub(super) fn position(&self, block: &repo::Block) -> Option<usize> {
+        self.blocks.iter().position(|b| (b.at, &b.old, &b.new) == (block.at, &block.old, &block.new))
+    }
+
     /// The block whose mark is on line `line`, from 0, of a file with `lines` lines.
     fn at(&self, line: usize, lines: usize) -> Option<&repo::Block> {
         let next = self.blocks.partition_point(|b| b.at <= line);
@@ -100,8 +110,10 @@ pub(super) fn count(text: &str) -> usize {
 fn of<'a>(s: &'a App, dir: &str, path: &str) -> Option<&'a Marks> {
     let work = s.kernel.slots.get(&WORK);
     // Paused edits don't stand on the file the marks were read from.
-    if work.documents.iter().any(|(f, d)| f.path == path && f.dir == dir && d.edit.as_ref().is_some_and(|e| e.paused())) {
-        return None;
+    if let Some((_, d)) = work.documents.iter().find(|(f, _)| f.path == path && f.dir == dir)
+        && let Some(edit) = d.edit.as_ref().filter(|e| e.paused())
+    {
+        return edit.overlap().filter(|_| matches!(d.mode, View::Edit)).map(|o| &o.marks);
     }
     work.marks.iter().find(|(f, _)| f.path == path && f.dir == dir).map(|(_, m)| m)
 }
@@ -236,16 +248,45 @@ pub(super) fn fills(s: &App, p: &Pal, file: &File, lines: usize) -> Vec<rune_kit
     use rune_kit::code_editor::GutterLineFill;
     let look = opencode_code_view::CodeLook::new(p);
     let blocks = of(s, &file.dir, &file.path).map_or(&[][..], |m| &m.blocks);
+    let overlap = overlaps(s, file);
     blocks
         .iter()
         .map(|b| {
-            let color = if b.agent { look.agent_changed } else { look.changed };
+            let color = match b.agent {
+                _ if overlap => p.warning,
+                true => look.agent_changed,
+                false => look.changed,
+            };
             match b.new.lines().count() {
                 0 => GutterLineFill::line(b.at.min(lines - 1)).dot(color),
                 n => GutterLineFill::new(b.at, b.at + n - 1).left_bar(3.0, color),
             }
         })
         .collect()
+}
+
+/// Whether `file` waits for a version to be picked.
+fn overlaps(s: &App, file: &File) -> bool {
+    s.kernel.slots.get(&WORK).documents.get(file).and_then(|d| d.edit.as_ref()).is_some_and(|e| e.overlap().is_some())
+}
+
+/// Shows the next lines to settle in the editor, with both versions open.
+pub(super) fn settle_next(s: &mut App, sid: &str, file: &File, tx: &mut Tx) {
+    let d = doc(s, file);
+    d.mode = View::Edit;
+    let Some(edit) = &d.edit else { return };
+    let line = edit.input.line_of_byte(edit.input.focus);
+    let Some(at) = after(s, file, line, true) else { return };
+    let last = doc(s, file).edit.as_ref().map_or(0, |e| count(&e.input.text) - 1);
+    let (sid, file) = (sid.to_owned(), file.clone());
+    tx.instant();
+    // The editor lays out before it can scroll, and scrolls before the lines have a place.
+    s.job_after(LAYOUT, move |_| {
+        Box::new(move |s: &mut App, tx| {
+            editor::reveal(s, &sid, &file, at.min(last), LEAD * LINE_H, tx);
+            s.job_after(LAYOUT, move |_| Box::new(move |s: &mut App, tx| editor::peek(s, &sid, &file, at.min(last), tx)));
+        })
+    });
 }
 
 /// Whether [`jump`] has somewhere to go.
@@ -339,7 +380,8 @@ pub(super) fn bar(s: &App, p: &Pal, sid: &str, file: &File, width: f32) -> Optio
     let button = |key: &str, label: &str, turn: f32, go: fn(&mut App, &mut Tx)| {
         chip(p, key, "", false).label(label.to_owned()).w(24.0).px(0.0).help(label.to_owned()).child(icon(&ic::CHEVRON_DOWN, 14.0).rotate(turn).color(p.icon_muted)).on_press(go)
     };
-    let label = if count == 1 { "1 change".to_owned() } else { format!("{count} changes") };
+    let what = if overlaps(s, file) { "overlap" } else { "change" };
+    let label = if count == 1 { format!("1 {what}") } else { format!("{count} {what}s") };
     Some(
         row()
             .key("deck-changes")

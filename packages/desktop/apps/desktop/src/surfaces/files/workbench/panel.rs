@@ -1,7 +1,8 @@
 use super::{
-    App, Document, Edit, El, File, LABEL, META, Pal, TextEdit, Tx, View, Save, WORK, chip,
-    col, doc, edited, editor, local, reload, row, text,
+    App, Document, Edit, El, File, LABEL, META, Pal, TextEdit, Tx, View, WORK, chip,
+    col, doc, editor, local, reload, row, text,
 };
+use super::save::{self, Save, endings};
 use crate::files::explorer;
 use crate::files::viewer::{Shown, shown};
 use opencode_feature_panels::PanelViewCtx;
@@ -166,35 +167,27 @@ fn file_view(s: &App, p: &Pal, ctx: &PanelViewCtx<'_>, path: &str, width: f32) -
     }
     if paused {
         let copy = file.clone();
-        let resume = file.clone();
+        let (retry, next) = (file.clone(), file.clone());
         let discard = file.clone();
-        let held = d.edit.as_ref().is_some_and(|e| e.save == Save::Held);
-        let actions = if width < 370.0 && held && owner.is_none() { col() } else { row().center_y() };
+        let sid = ctx.session_id.to_owned();
+        let save = d.edit.as_ref().map(|e| &e.save);
+        let actions = if width < 370.0 && matches!(save, Some(Save::Overlap(_))) { col() } else { row().center_y() };
         outer = outer.child(actions.w_full().px(8.0).gap(4.0)
+            .children(matches!(save, Some(Save::Overlap(_))).then(|| {
+                chip(p, "deck-overlap", "Show both versions", true)
+                    .on_press(move |s: &mut App, tx: &mut Tx| super::marks::settle_next(s, &sid, &next, tx))
+            }))
+            .children(matches!(save, Some(Save::Failed)).then(|| {
+                chip(p, "deck-retry", "Try again", false)
+                    .on_press(move |s: &mut App, tx: &mut Tx| {
+                        save::retry(s, &retry);
+                        tx.instant();
+                    })
+            }))
             .child(chip(p, "deck-copy-buffer", "Copy my text", false)
                 .on_press(move |s: &mut App, tx: &mut Tx| {
                     if let Some(edit) = &doc(s, &copy).edit { tx.copy(edit.input.text.to_string()); }
                 }))
-            .children((owner.is_none() && held).then(|| {
-                chip(p, "deck-resume", "Resume saving", false)
-                    .help("Save only if the file still matches your last saved version")
-                    .on_press(move |s: &mut App, tx: &mut Tx| {
-                        if crate::shell::activity::editing(s, &resume.dir, &resume.path).is_some() { return; }
-                        let d = doc(s, &resume);
-                        let Some(edit) = &mut d.edit else { return };
-                        if edit.save != Save::Held { return; }
-                        if resume.read().as_ref().ok() != Some(&edit.expected) {
-                            edit.save = Save::Conflict;
-                            d.error = Some("File changed on disk. Your edits are still in this window.".into());
-                            tx.instant();
-                            return;
-                        }
-                        edit.save = Save::Ready;
-                        d.error = None;
-                        edited(s, &resume, tx);
-                        tx.instant();
-                    })
-            }))
             .children(owner.is_none().then(|| {
                 chip(p, "deck-reload", "Discard edits and reload", false)
                     .on_press(move |s: &mut App, tx: &mut Tx| {
@@ -231,23 +224,20 @@ pub(super) fn load(s: &mut App, file: &File, discard: bool) -> bool {
         let disk = match file.read() {
             Ok(t) => t,
             Err(err) => {
-                if let Some(edit) = &mut d.edit { edit.save = Save::Conflict; }
+                if let Some(edit) = d.edit.as_mut().filter(|e| e.overlap().is_none()) { edit.save = Save::Failed; }
                 d.error = Some(err.to_string());
                 return false;
             }
         };
         if discard || d.edit.as_ref().is_none_or(|e| e.expected != disk) {
-            let crlf = disk.contains("\r\n") && !disk.replace("\r\n", "").contains('\n');
-            let mut input = TextEdit::new(if crlf {
-                disk.replace("\r\n", "\n")
-            } else {
-                disk.clone()
-            });
+            let (text, crlf) = endings(&disk);
+            let mut input = TextEdit::new(text);
             input.set_caret(0);
             d.edit = Some(Edit {
                 input,
                 indent: editor::indent(&disk),
                 expected: disk,
+                session: None,
                 last_session: None,
                 crlf,
                 save: Save::Ready,

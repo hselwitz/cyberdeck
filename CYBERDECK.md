@@ -29,7 +29,7 @@ Click **Files** at the top right to browse the project. Click a folder to expand
 
 ## Editing and review
 
-Open a local code file and click in the text to start typing there. The editor keeps your place, colors and wrapping, matches brackets, follows the file's indentation, and places extra cursors with ⌘-click. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). Press **Esc** or choose **Done** to go back to reading, where you can select text and comment on lines. ⌘F searches from either one. Files with a rendered view, such as Markdown, keep **Preview** and **Edit** buttons. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works while reading and editing. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and tasks. Links and Git metadata are protected. When an agent changes the file and all your typing is saved, the editor takes the change in and keeps your cursor on the same text; ⌘Z undoes it like any edit. If you have unsaved typing, autosave pauses instead. Copy your pending text before choosing **Discard edits and reload** or quitting.
+Open a local code file and click in the text to start typing there. The editor keeps your place, colors and wrapping, matches brackets, follows the file's indentation, and places extra cursors with ⌘-click. Each change writes to disk, including undo (⌘Z) and redo (⇧⌘Z). Press **Esc** or choose **Done** to go back to reading, where you can select text and comment on lines. ⌘F searches from either one. Files with a rendered view, such as Markdown, keep **Preview** and **Edit** buttons. Use the **…** menu for **Open in**, **Copy path**, and Finder. **Files** works while reading and editing. The built-in editor supports regular UTF-8 files up to 512 KiB in local workspaces and tasks. Links and Git metadata are protected. When an agent changes the file, the editor takes the change in and keeps your cursor on the same text; ⌘Z undoes it like any edit. If you both changed the same lines, you [pick a version](#working-in-the-same-file).
 
 Marks beside the line numbers show what differs from the last commit, while reading and while editing. A bar marks lines that were added or changed. A dot marks a place where lines were removed. Teal means the agent in this conversation made the change with its edit tools; gray is everything else, including your typing, shell commands and other conversations. An agent's change turns gray when you edit it.
 
@@ -51,7 +51,9 @@ Click **Changes** beside Terminal to review the checkout, even before sending a 
 
 In **Files**, a pulsing teal dot marks a file an agent is editing. Amber indicates a pending request. Open the file and click the session name in the toolbar to go to the conversation. The Git marker stays visible alongside the dot.
 
-While an edit is pending or running, you can keep typing. Cyberdeck holds your changes in this window and pauses disk writes for that file. After the agent finishes, **Resume saving** checks that the file still matches your last saved version. If it changed, choose **Copy my text** to keep your version, then **Discard edits and reload** to read the file from disk. Reapply the parts you want to keep. Paused text is held in memory and will be lost on quit.
+While an edit is pending or running, you can keep typing. Cyberdeck holds your changes in this window and pauses disk writes for that file. When the agent finishes, your changes and its changes are combined line by line and saved.
+
+If you both changed the same lines, saving stays paused and those lines get a yellow mark. Click the mark, or choose **Show both versions**, then **Keep mine** or **Use agent's**. To mix the two, edit the lines first and keep yours. Saving goes on once every mark is settled. **Copy my text** and **Discard edits and reload** are there if you would rather start from the file on disk. Text that isn't saved yet is held in memory and will be lost on quit.
 
 These indicators use paths reported by edit, write and patch tools. A shell command or an external editor can change a file without reporting its target in advance. Cyberdeck checks the saved version before replacing a file.
 
@@ -214,6 +216,6 @@ Let one run finish in the background. Open its result and check that the green d
 
 ### Workspace awareness
 
-In a disposable checkout that asks before edits, leave a file open for editing and start an agent edit of the same file in a second session. Check the explorer dot and toolbar. Type a line while approval is pending and verify it stays off disk. Deny the edit and choose **Resume saving**. Repeat with approval, verify both versions, then copy your text and reload. Follow **View changes** to the file in Git review.
+In a disposable checkout that asks before edits, leave a file open for editing and start an agent edit of the same file in a second session. Check the explorer dot and toolbar. Type a line while approval is pending and verify it stays off disk. Deny the edit and verify your line saves. Repeat with approval and verify both changes are on disk. Then type on the line the agent is about to change, approve, and settle it with **Show both versions**. Follow **View changes** to the file in Git review.
 
 Enable **Background sessions** and switch to another workspace. Check the selected alerts for a question, permission, completion and failure. Verify that focus stays in the current workspace until you open an alert. Restore the original notification preferences.

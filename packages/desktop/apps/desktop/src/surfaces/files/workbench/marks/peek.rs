@@ -1,4 +1,6 @@
-//! A change's old lines, opened from its mark, and Undo for that change alone.
+//! A change's old lines, opened from its mark, and Undo for that change alone. Where the same lines
+//! changed on disk too, both versions, to pick one.
+use super::super::save::{self, Pick, Save};
 use super::super::{App, Edit, LABEL, META, View, WORK, chip, doc, edited, editor, panel, primary, repo};
 use super::{Depth, Event, File, of};
 use crate::overlays::layer;
@@ -18,6 +20,8 @@ pub(in super::super) enum Peek {
     Change(Box<Open>),
     /// Undone while reading, where no keys bring it back.
     Undone(Box<Open>),
+    /// Lines changed both here and on disk.
+    Overlap(Box<Open>),
 }
 
 pub(in super::super) struct Open {
@@ -32,7 +36,7 @@ impl Peek {
     fn open(&self) -> Option<&Open> {
         match self {
             Self::Closed => None,
-            Self::Change(open) | Self::Undone(open) => Some(open),
+            Self::Change(open) | Self::Undone(open) | Self::Overlap(open) => Some(open),
         }
     }
 }
@@ -56,7 +60,9 @@ fn set(s: &mut App, peek: Peek, tx: &mut Tx) {
 pub(in super::super) fn open(s: &mut App, sid: &str, file: File, line: usize, rect: [f32; 4], tx: &mut Tx) {
     // The last line stands for lines gone from the end.
     let Some(block) = of(s, &file.dir, &file.path).and_then(|m| m.at(line, line + 1)).cloned() else { return };
-    set(s, Peek::Change(Box::new(Open { session: sid.to_owned(), file, block, rect })), tx);
+    let overlap = super::overlaps(s, &file);
+    let open = Box::new(Open { session: sid.to_owned(), file, block, rect });
+    set(s, if overlap { Peek::Overlap(open) } else { Peek::Change(open) }, tx);
 }
 
 /// Closes it, and says whether it was open.
@@ -138,10 +144,21 @@ fn put_back(s: &mut App, open: &Open, tx: &mut Tx) -> Result<(), String> {
     saved(s, file)
 }
 
+fn pick(s: &mut App, pick: Pick, tx: &mut Tx) {
+    let Peek::Overlap(open) = std::mem::take(&mut s.kernel.slots.get_mut(&WORK).peek) else { return };
+    s.on_overlay_closed(OVERLAY);
+    if !save::pick(s, &open.file, &open.block, pick) {
+        crate::status_toast::fail(s, "Couldn't use that version", "These lines changed since. Open their mark again.");
+    }
+    editor::focus(tx);
+    tx.instant();
+}
+
 /// Why the last edit didn't reach the disk, if it didn't.
 fn saved(s: &mut App, file: &File) -> Result<(), String> {
     let d = doc(s, file);
-    if d.edit.as_ref().is_some_and(Edit::paused) {
+    // Held text saves by itself in a moment.
+    if d.edit.as_ref().is_some_and(|e| matches!(e.save, Save::Failed | Save::Overlap(_))) {
         return Err(d.error.clone().unwrap_or_default());
     }
     Ok(())
@@ -170,6 +187,19 @@ pub(crate) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     let head = |title: &str| row().w_full().h(36.0).pl(12.0).pr(4.0).gap(8.0).center_y().child(text(title.to_owned()).font(LABEL).color(p.text));
     let card = match peek {
         Peek::Undone(_) => head("Change undone").child(spacer()).child(chip(p, "deck-change-redo", "Put it back", false).on_press(redo)),
+        Peek::Overlap(_) => {
+            let (who, take) = if block.agent { ("Agent's version", "Use agent's") } else { ("Version on disk", "Use this") };
+            let max = (window.1 * 0.25).clamp(60.0, 220.0);
+            let part = |key: &str, title: &str, button: El, text: &str, fill, none: &str| {
+                col().w_full().child(head(title).child(spacer()).child(button.h(26.0))).child(lines(p, &look, key, text, fill, none, max))
+            };
+            col()
+                .w_full()
+                .child(el().absolute(0.0, 0.0).w(3.0).h_full().fill(p.warning))
+                .child(part("deck-overlap-mine", "Your version", primary(p, "deck-keep-mine", "Keep mine").on_press(|s: &mut App, tx: &mut Tx| pick(s, Pick::Mine, tx)), &block.new, look.bg, "You took these lines out."))
+                .child(el().w_full().h(1.0).fill(p.border_muted))
+                .child(part("deck-overlap-theirs", who, primary(p, "deck-use-theirs", take).on_press(|s: &mut App, tx: &mut Tx| pick(s, Pick::Theirs, tx)), &block.old, look.bg, "These lines were taken out."))
+        }
         _ => {
             let title = if block.agent { "Agent's change" } else { "Change" };
             let ink = if block.agent { look.agent_changed } else { look.changed };
@@ -190,7 +220,7 @@ pub(crate) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
                 .child(el().absolute(0.0, 0.0).w(3.0).h_full().fill(ink))
                 .child(bar.child(spacer()).child(action))
                 .child(el().w_full().h(1.0).fill(p.border_muted))
-                .child(before(p, &look, block, out, (window.1 * 0.4).clamp(80.0, 320.0)))
+                .child(lines(p, &look, "deck-change-lines", &block.old, look.del.line, "Nothing was here before.", (window.1 * 0.4).clamp(80.0, 320.0)))
         }
     };
     let card = card
@@ -218,12 +248,13 @@ pub(crate) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
     vec![dismiss, card]
 }
 
-/// The lines as they were.
-fn before(p: &super::Pal, look: &CodeLook, block: &repo::Block, out: usize, max: f32) -> El {
+/// One version's lines, or `none` in their place.
+fn lines(p: &super::Pal, look: &CodeLook, key: &str, code: &str, fill: rune::Color, none: &str, max: f32) -> El {
+    let out = code.lines().count();
     if out == 0 {
-        return text("Nothing was here before.").font(LABEL).color(p.muted).padding(12.0);
+        return text(none.to_owned()).font(LABEL).color(p.muted).padding(12.0);
     }
-    let mut shown = block.old.lines().take(LINES).collect::<Vec<_>>().join("\n").replace('\t', "  ");
+    let mut shown = code.lines().take(LINES).collect::<Vec<_>>().join("\n").replace('\t', "  ");
     if shown.is_empty() {
         shown.push(' ');
     }
@@ -233,10 +264,10 @@ fn before(p: &super::Pal, look: &CodeLook, block: &repo::Block, out: usize, max:
         .w_full()
         .py(6.0)
         .px(12.0)
-        .fill(look.del.line)
+        .fill(fill)
         .child(lines)
         .children((out > LINES).then(|| text(format!("{} more lines in View diff", out - LINES)).font(META).color(p.muted).pt(6.0)));
-    session_view::scroller::scroller("deck-change-lines").build::<App>(p, viewport, body)
+    session_view::scroller::scroller(key).build::<App>(p, viewport, body)
 }
 
 /// Registers the popover.

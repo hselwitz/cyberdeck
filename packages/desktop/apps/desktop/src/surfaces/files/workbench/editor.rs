@@ -1,7 +1,7 @@
 //! The workbench's code editor: Rune's own [`CodeEditor`] over the document's text, drawn with the
 //! source viewer's font, colours and wrapping so a file stays put when a click turns reading into
 //! editing. The viewer keeps find, line comments and the largest files; this takes the keys.
-use super::{App, Edit, El, File, Pal, STORE, Save, Tx, View, doc, edited, local, owns, position, reload};
+use super::{App, Edit, El, File, Pal, STORE, Tx, View, doc, edited, local, owns, position, reload};
 use crate::files::FILES;
 use crate::keymap::Bind;
 use opencode_code_view::{CodeLook, LINE_H, TAB};
@@ -230,7 +230,7 @@ pub(super) fn finish(s: &mut App, sid: &str, file: &File, tx: &mut Tx) {
 /// Shows the saved text in the source viewer, which reads the file through the service, a moment
 /// later than this.
 pub(super) fn show(s: &mut App, sid: &str, file: &File) {
-    let saved = doc(s, file).edit.as_ref().filter(|e| e.save == Save::Ready).map(|e| e.input.text.to_string());
+    let saved = doc(s, file).edit.as_ref().filter(|e| !e.paused()).map(|e| e.input.text.to_string());
     if let Some(text) = saved
         && let Some(d) = source(s, sid, &file.path)
         && !(d.line_count() == text.split('\n').count() && text.split('\n').zip(1..).all(|(row, n)| d.line(n) == Some(row)))
@@ -256,7 +256,7 @@ pub(super) fn reveal(s: &mut App, sid: &str, file: &File, line: usize, above: f3
 }
 
 /// Opens the change marked on line `line`, from 0, under that line.
-fn peek(s: &mut App, sid: &str, file: &File, line: usize, tx: &mut Tx) {
+pub(super) fn peek(s: &mut App, sid: &str, file: &File, line: usize, tx: &mut Tx) {
     if !super::marks::marked(s, file, line) {
         return;
     }

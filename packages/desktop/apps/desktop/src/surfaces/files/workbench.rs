@@ -4,8 +4,10 @@ mod disk;
 mod editor;
 mod git;
 pub(crate) mod marks;
+mod merge;
 mod panel;
 mod repo;
+mod save;
 pub(crate) use changes::decorate;
 pub(crate) use editor::pressed;
 pub(crate) use marks::{change_pressed, line_change};
@@ -19,8 +21,8 @@ use crate::{App, palette::Pal};
 use opencode_kernel::Slot;
 use opencode_ui::focus::FocusExt;
 use rune::{El, TextEdit, TextStyle, Tx, col, row, spacer, text};
+use save::{Save, Writer, edited};
 use std::collections::HashMap;
-use std::time::Duration;
 
 pub(crate) static WORK: Slot<Work> = Slot::new();
 const STORE: &str = "opencode.global.dat";
@@ -63,56 +65,16 @@ enum View {
 struct Edit {
     input: TextEdit,
     indent: rune_kit::code_editor::IndentStyle,
+    /// The file as it was last read or written.
     expected: String,
+    /// The conversation in front when the text last changed, and at the last save.
+    session: Option<String>,
     last_session: Option<String>,
     crlf: bool,
     save: Save,
     /// When a click in the viewer opened the editor, until its next press: a second click
     /// close behind it makes a double-click, which the two views would otherwise split.
     clicked: Option<rune::time::Instant>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Save {
-    Ready,
-    Held,
-    Conflict,
-}
-
-impl Edit {
-    fn paused(&self) -> bool {
-        self.save != Save::Ready
-    }
-
-    /// The text as the file holds it.
-    fn saved_text(&self) -> String {
-        if self.crlf { self.input.text.replace('\n', "\r\n") } else { self.input.text.to_string() }
-    }
-
-    /// Takes in what an agent wrote, as one step ⌘Z can undo, with the caret on the same text.
-    /// Not over typing that isn't saved: that is for you to settle.
-    fn follow(&mut self, disk: &str) -> bool {
-        if self.paused() || self.input.is_composing() || self.saved_text() != self.expected {
-            return false;
-        }
-        let crlf = disk.contains("\r\n") && !disk.replace("\r\n", "").contains('\n');
-        let next = if crlf { disk.replace("\r\n", "\n") } else { disk.to_owned() };
-        let old = self.input.text.to_string();
-        let (head, tail) = around(&old, &next);
-        let (end, new_end) = (old.len() - tail, next.len() - tail);
-        let moved = |at: usize| match at {
-            at if at <= head => at,
-            at if at >= end => at - end + new_end,
-            at => next.floor_char_boundary(at.min(new_end)),
-        };
-        let (anchor, focus) = (moved(self.input.anchor), moved(self.input.focus));
-        self.input.set_selection(head, end);
-        self.input.insert(&next[head..new_end]);
-        self.input.set_selection(anchor, focus);
-        self.crlf = crlf;
-        self.expected = disk.to_owned();
-        true
-    }
 }
 
 /// How many bytes `old` and `new` share at each end, in whole characters.
@@ -137,20 +99,11 @@ pub(super) fn editing_label(s: &App, owner: &str) -> String {
 }
 
 /// A different session in the same checkout may have written this document.
-/// Keep the editor buffer intact even when its tab is currently hidden.
+/// Its text joins the editor's even when the tab is hidden.
 pub(crate) fn agent_changed(s: &mut App, dir: &str, paths: &[Box<str>]) {
     marks::written(s, dir, paths);
-    let state = s.kernel.slots.get_mut(&WORK);
-    for (file, d) in &mut state.documents {
-        if file.dir != dir || !paths.iter().any(|path| path.as_ref() == file.path) {
-            continue;
-        }
-        let Some(edit) = &mut d.edit else { continue };
-        let disk = file.read().ok();
-        if disk.as_ref() != Some(&edit.expected) && !disk.is_some_and(|disk| edit.follow(&disk)) {
-            edit.save = Save::Conflict;
-            d.error = Some("An agent changed the file on disk. Copy your text before reloading or quitting.".into());
-        }
+    for path in paths {
+        save::settle(s, &File { dir: dir.to_owned(), path: path.to_string() }, Writer::Agent);
     }
     if local(s) == Some(dir) {
         repo::invalidate(s);
@@ -159,6 +112,15 @@ pub(crate) fn agent_changed(s: &mut App, dir: &str, paths: &[Box<str>]) {
             super::split::read_file(s, &sid, &path, true);
         }
     }
+}
+
+/// Whether the file in front has the keyboard, in its editor.
+pub(crate) fn typing(s: &App) -> bool {
+    let Some((_, Some(path))) = s.active_file_tab() else { return false };
+    let documents = &s.kernel.slots.untracked(&WORK).documents;
+    documents.iter().any(|(file, d)| {
+        file.path == path && matches!(d.mode, View::Edit) && d.edit.as_ref().is_some_and(|e| e.input.focused)
+    })
 }
 
 pub(crate) fn owns(s: &App, sid: &str, path: &str) -> bool {
@@ -193,8 +155,9 @@ pub(crate) fn session_checkout(s: &App, info: &opencode_kit::model::SessionInfo)
 }
 
 pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
+    let settled = save::poll(s);
     let marked = marks::poll(s, tx);
-    poll_run(s, tx) || marked
+    poll_run(s, tx) || marked || settled
 }
 
 fn poll_run(s: &mut App, tx: &mut Tx) -> bool {
@@ -224,25 +187,7 @@ fn poll_run(s: &mut App, tx: &mut Tx) -> bool {
         // Watch notifications can miss an edit when an agent restores the indexed bytes.
         if let Some((sid, file)) = visible {
             super::split::read_file(s, &sid, &file.path, true);
-            if let Some(d) = s.kernel.slots.get_mut(&WORK).documents.get_mut(&file) {
-                match &d.mode {
-                    View::Edit => {
-                        let disk = file.read().ok();
-                        if let Some(edit) = &mut d.edit
-                            && !edit.paused()
-                            && disk.as_ref() != Some(&edit.expected)
-                            && !disk.is_some_and(|disk| edit.follow(&disk))
-                        {
-                            edit.save = Save::Conflict;
-                            d.error = Some(
-                                "File changed during the run. Reload to see the latest version."
-                                    .into(),
-                            );
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            save::settle(s, &file, Writer::Agent);
         }
         tx.instant();
         return true;
@@ -358,63 +303,6 @@ fn doc<'a>(s: &'a mut App, file: &File) -> &'a mut Document {
         .documents
         .entry(file.clone())
         .or_default()
-}
-
-fn edited(s: &mut App, file: &File, tx: &mut Tx) {
-    if local(s) != Some(&file.dir) {
-        return;
-    }
-    let session = s.active_session_id().map(str::to_owned);
-    let overlap = crate::shell::activity::editing(s, &file.dir, &file.path).is_some();
-    let d = doc(s, file);
-    let Some(edit) = &mut d.edit else { return };
-    if overlap && edit.save == Save::Ready {
-        edit.save = Save::Held;
-        d.error = Some("Unsaved edits are held in this window. Copy your text before quitting.".into());
-        tx.instant();
-    }
-    if edit.paused() {
-        return;
-    }
-    let next = edit.saved_text();
-    if next == edit.expected {
-        return;
-    }
-    match file.replace(Some(&edit.expected), &next, false) {
-        Ok(()) => {
-            if let Some(id) = &session {
-                let coalesce = edit.last_session.as_ref() == Some(id);
-                repo::record(id, file, &edit.expected, &next, coalesce);
-            }
-            edit.last_session = session;
-            let old = std::mem::replace(&mut edit.expected, next.clone());
-            d.error = None;
-            marks::typed(s, file, &old, &next);
-            repo::invalidate(s);
-        }
-        Err(e) => {
-            edit.save = Save::Conflict;
-            d.error = Some(e.to_string());
-        }
-    }
-    let serial = issue(s, file);
-    let file = file.clone();
-    s.job_after(Duration::from_millis(350), move |_| {
-        Box::new(move |s: &mut App, _| {
-            if local(s) != Some(&file.dir)
-                || s.kernel
-                    .slots
-                    .untracked(&WORK)
-                    .documents
-                    .get(&file)
-                    .is_none_or(|d| d.request != serial)
-            {
-                return;
-            }
-            reload(s, &file);
-        })
-    });
-    tx.instant();
 }
 
 fn reload(s: &mut App, file: &File) {
