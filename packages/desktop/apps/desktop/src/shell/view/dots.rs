@@ -1,5 +1,5 @@
-//! The faint 16 pt dot grid: texture behind Home, the new-session page and a conversation's
-//! margins, and what draws a project's icon in it.
+//! The faint 16 pt dot grid: texture behind Home, the new-session page and a conversation,
+//! and what draws a project's icon in it.
 
 use rune::{El, el, row};
 
@@ -8,9 +8,9 @@ use crate::palette::Pal;
 
 /// The grid's cell, in pt.
 const CELL: f32 = 16.0;
-/// How far a margin's dots take to fade out towards the text, and where they stop short of it.
-const FADE: f32 = 166.0;
-const CLEAR: f32 = 16.0;
+/// How far a margin's dots take to fade towards the text, and how much of them the page then hides.
+const FADE: f32 = 120.0;
+const VEIL: f32 = 0.6;
 /// The project icon's sides in dots, the largest that fits first, and its least distance in pt
 /// from the page's right and bottom.
 const ICON: [u32; 2] = [25, 20];
@@ -33,28 +33,32 @@ fn tile(alpha: impl Fn(usize, usize) -> f32) -> rune::Pixels {
 }
 
 /// The grid, behind everything on its page.
-pub(super) fn grid(p: &Pal) -> El {
+pub(super) fn grid(p: &Pal) -> El { grid_at(p, if p.dark { 0.24 } else { 0.22 }) }
+
+fn grid_at(p: &Pal, strength: f32) -> El {
     GRID.with(|tile| {
         el().key("deck-grid").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .pixels_tile(tile, [CELL, CELL])
-            .pixels_tint(p.text.alpha(if p.dark { 0.24 } else { 0.22 }))
+            .pixels_tint(p.text.alpha(strength))
             .inert().a11y_hidden()
     })
 }
 
-/// The grid in the margins beside a `column` pt wide conversation: whole at the panel's edges,
-/// gone before the text. A panel without margins shows none.
+/// The grid beside a `column` pt wide conversation: whole at the panel's edges and faint under
+/// the text, which it would crowd at full strength. The fade shortens to fit a narrow margin, so
+/// a small window keeps the texture.
 pub(super) fn margins(p: &Pal, column: f32) -> El {
-    let clear = p.bg_base.alpha(0.0);
-    let fade = |angle: f32| el().w(FADE).h_full().linear_gradient(angle, [(0.0, clear), (1.0, p.bg_base)]);
+    let (clear, veil) = (p.bg_base.alpha(0.0), p.bg_base.alpha(VEIL));
+    let fade = |angle: f32| el().w_full().max_w(FADE).h_full().linear_gradient(angle, [(0.0, clear), (1.0, veil)]);
+    let side = || row().grow(1.0).w(0.0).h_full();
     let quarter = std::f32::consts::FRAC_PI_2;
     el().key("deck-margins").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).paint_order(-1).clip_soft(0.0)
         .inert().a11y_hidden()
-        .child(grid(p))
-        .child(row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).justify_center()
-            .child(fade(quarter))
-            .child(el().w(column + 2.0 * CLEAR).h_full().fill(p.bg_base))
-            .child(fade(-quarter)))
+        .child(grid_at(p, if p.dark { 0.26 } else { 0.36 }))
+        .child(row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .child(side().justify_end().child(fade(quarter)))
+            .child(el().w(column).shrink().h_full().fill(veil))
+            .child(side().child(fade(-quarter))))
 }
 
 /// The project's icon, drawn by the grid itself: the dots inside it are larger and take its
