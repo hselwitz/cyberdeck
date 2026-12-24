@@ -300,6 +300,9 @@ pub trait PanelsHost: opencode_kernel::AppEnv {
     fn on_side_visibility_changed(&mut self, tx: &mut Tx) {
         let _ = tx;
     }
+    /// Called after a tab is picked, opened or closed, or the side region toggled, for the user:
+    /// not for a tab opened behind their back ([`crate::state::keeping_keyboard`]).
+    fn on_side_moved(&mut self) {}
     /// External URL of browser panel tab `id`, for the tab context menu's Open/Copy actions.
     fn browser_tab_external_url(&self, id: u64) -> Option<String> {
         let _ = id;

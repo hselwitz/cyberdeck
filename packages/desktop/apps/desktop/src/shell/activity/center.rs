@@ -541,6 +541,11 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> Vec<El> {
         .w(width)
         .on_key(key)
         .on_press(|_: &mut App| {})
+        // The mouse's Back closes it, wherever the pointer is.
+        .on_any_press(|s: &mut App, button, _, tx| match button {
+            rune::PointerButton::Back => close(s, tx),
+            _ => tx.live_only(),
+        })
         .child(header)
         .child(body);
     let dismiss = el()

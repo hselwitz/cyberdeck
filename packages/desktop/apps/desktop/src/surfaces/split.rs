@@ -112,7 +112,7 @@ impl ActionOrigin {
             target_session: target_sid.map(str::to_owned),
             target_known,
             target_directory,
-            nav_index: app.nav.index(),
+            nav_index: app.nav.page_index(),
         }
     }
 
@@ -164,7 +164,7 @@ impl ActionOrigin {
 
     /// True when the user is still on the exact same server, route, session, directory, and navigation step.
     pub(crate) fn matches_foreground(&self, app: &App) -> bool {
-        if !self.matches_server(app) || app.settings_open() || app.nav.index() != self.nav_index {
+        if !self.matches_server(app) || app.settings_open() || app.nav.page_index() != self.nav_index {
             return false;
         }
         if rune::Tracked::untracked(&app.route) != &self.route {

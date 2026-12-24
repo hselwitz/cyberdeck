@@ -120,6 +120,9 @@ fn activate_placed_tab(host: &mut dyn PanelsHost, session_id: &str, key: &str, m
     if !host.side().background_open.is_active() && host.place_narrow(&view, key, was) && shared {
         host.side_mut().shared_open = was_shared;
     }
+    if is_active && !host.side().background_open.is_active() {
+        host.on_side_moved();
+    }
 }
 
 /// Opens or focuses `key` (`"{plugin}:{tab_id}"`) in `session_id` (defaults to active session).

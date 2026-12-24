@@ -303,6 +303,7 @@ impl PanelsHost for App {
     }
 
     fn on_side_tab_closing(&mut self, session_id: &str, key: &str, pane: crate::panels::SessionPane, tx: &mut Tx) {
+        self.forget_side_tab(session_id, key);
         if let Some(tid) = key.strip_prefix("browser:").and_then(|s| s.parse::<u64>().ok()) {
             self.note_closing_browser_tab_viewport(pane, tid);
         }
@@ -327,6 +328,7 @@ impl PanelsHost for App {
         crate::surfaces::files::pane_pose_bottom_corners(self, session_id, tab_key, pane_w)
     }
 
+    fn on_side_moved(&mut self) { self.note_side_moved(); }
     fn on_side_visibility_changed(&mut self, tx: &mut Tx) {
         if !self.side_open() { crate::files::split::cancel_review_opens(self); crate::files::split::cancel_file_opens(self, None); }
         if !self.side_open() && !self.bottom_open() { crate::terminal::split::cancel_pending_opens(self, "Terminal panel hidden"); }

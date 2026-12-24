@@ -152,7 +152,13 @@ pub fn dialog<H: SwitcherPalette>(s: &H, p: &Pal, w: f32, max_h: f32) -> El {
         .bar(opencode_ui::scroller::Bar::MenuScroll)
         .build::<H>(p, scroll_box(host, scroll_h, placeholder), results);
     let card = dlg::CompactCard { dialog: "switcher", label: placeholder, search: "switcher-search", divider: "switcher-divider" };
-    dlg::compact_dialog_card(p, card, [w, header + scroll_h], search, None, scroll).modal(true, |s: &mut H| crate::close(s, true))
+    dlg::compact_dialog_card(p, card, [w, header + scroll_h], search, None, scroll)
+        .modal(true, |s: &mut H| crate::close(s, true))
+        // The mouse's Back closes it, wherever the pointer is.
+        .on_any_press(|s: &mut H, button, _, tx| match button {
+            rune::PointerButton::Back => crate::close(s, true),
+            _ => tx.live_only(),
+        })
 }
 
 /// Isolated [`rune::RetainedRegion`] builder for one section's rows (`sw-rows-{group}`), keeping

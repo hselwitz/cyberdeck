@@ -240,6 +240,28 @@ pub fn surface(s: &App, p: &Pal, surface_id: u64, tab_id: u64, scale: f32) -> Op
                 .grow(1.0)
                 .min_h(0.0)
                 .w_full()
+                // Over the page the mouse's Back and Forward are the page's, as in a browser, and
+                // never the window's, even with nowhere to go.
+                .on_button(move |app: &mut App, button, _| {
+                    let host = &mut app.workspace_panes.browser.host;
+                    let (back, forward) = host
+                        .tab(tab_id)
+                        .filter(|t| !t.prompts.has_blocking_modal())
+                        .map_or((false, false), |t| (t.can_go_back, t.can_go_forward));
+                    match button {
+                        rune::PointerButton::Back if back => {
+                            host.clear_refusal(tab_id);
+                            host.back(tab_id);
+                        }
+                        rune::PointerButton::Forward if forward => {
+                            host.clear_refusal(tab_id);
+                            host.forward(tab_id);
+                        }
+                        rune::PointerButton::Back | rune::PointerButton::Forward => {}
+                        _ => return false,
+                    }
+                    true
+                })
                 .on_layout_tx(|app: &mut App, [_, _, w, h], tx| {
                     set_browser_pane_size(app, w, h);
                     let browser = rune::Tracked::untracked(&app.workspace_panes.browser);

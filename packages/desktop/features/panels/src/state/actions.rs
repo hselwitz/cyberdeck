@@ -292,11 +292,13 @@ pub fn dismiss_side_new_tab(host: &mut dyn PanelsHost, new_id: &str) {
 /// Toggles the right-hand side region on its smooth spring (`⌥⌘B` or `⇧⌘R`).
 pub fn toggle_side_region(host: &mut dyn PanelsHost, tx: &mut Tx) {
     toggle_side_region_inner(host, tx, false);
+    host.on_side_moved();
 }
 
 /// Toggles the right-hand side region from the header/strip review toggle button itself.
 pub fn press_side_toggle(host: &mut dyn PanelsHost, tx: &mut Tx) {
     toggle_side_region_inner(host, tx, true);
+    host.on_side_moved();
 }
 
 fn toggle_side_region_inner(host: &mut dyn PanelsHost, tx: &mut Tx, from_toggle: bool) {
@@ -504,6 +506,7 @@ pub fn select_side_tab(host: &mut dyn PanelsHost, key: &str, tx: &mut Tx) {
     let view = view_session(host, &sid);
     focus_panel_tab(host, &view, key, false);
     host.on_side_visibility_changed(tx);
+    host.on_side_moved();
 }
 
 pub fn move_side_tab(host: &mut dyn PanelsHost, key: &str, pane: SessionPane, before: Option<&str>, tx: &mut Tx) {

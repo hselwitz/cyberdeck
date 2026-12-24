@@ -35,6 +35,11 @@ pub fn close_side_tab_for_session(
     is_foreground: bool,
     tx: &mut Tx,
 ) {
+    close_strip_tab(host, sid, key, is_foreground, tx);
+    host.on_side_moved();
+}
+
+fn close_strip_tab(host: &mut dyn PanelsHost, sid: &str, key: &str, is_foreground: bool, tx: &mut Tx) {
     if !host.side_tab_on_active_server(key) { return; }
     let sid = host.panel_root(sid).to_owned();
     let is_foreground = is_foreground && host.panel_session_id() == Some(sid.as_str());

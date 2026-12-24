@@ -13,7 +13,7 @@ fn open(s: &mut App, tx: &mut Play<App>) {
     s.finish_stream();
     tx.after(0.8, |s, tx| s.open(OTHER, tx));
     tx.after(1.6, |s, tx| {
-        *s.route = Route::Home;
+        s.open_home(tx);
         tx.instant();
     });
     tx.after(2.4, |s, tx| s.open(MAIN, tx));
