@@ -558,7 +558,7 @@ fn timeline_inner<S: TimelineHost>(
                     return None;
                 }
                 let r = env_h.specs.get(i)?;
-                if let RowContent::Gap { height, divider, .. } = &r.content {
+                if let RowContent::Gap { height, divider } = &r.content {
                     return Some(RowSpec::gap_height(s, *height, *divider));
                 }
                 s.with_transcript(&env_h.id, |t| {

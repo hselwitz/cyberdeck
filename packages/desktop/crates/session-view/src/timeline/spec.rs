@@ -48,7 +48,6 @@ pub enum RowContent {
     /// fold boxes while preserving zero shift when older history prepends above row 0.
     Gap {
         height: f32,
-        reply: bool,
         divider: Option<crate::compaction::Beside>,
     },
     /// `top`: the room over its bubble (`prompt_images`, or `4 pt` in a joined prompt run).

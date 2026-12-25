@@ -61,7 +61,7 @@ impl Projection {
         if older && let Some(mut first) = p.get(0).cloned() {
             let leading_gap = matches!(first.content, RowContent::Gap { .. });
             match &mut first.content {
-                RowContent::Gap { height, divider, .. } => {
+                RowContent::Gap { height, divider } => {
                     *height = 0.0;
                     *divider = None;
                 }

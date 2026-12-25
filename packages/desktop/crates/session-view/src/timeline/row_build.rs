@@ -68,16 +68,9 @@ impl RowSpec {
         (height + divider.map_or(0.0, |beside| crate::compaction::side(s, beside))).max(0.0).round()
     }
 
-    fn gap_el<S: TimelineHost>(s: &S, p: &Pal, height: f32, reply: bool, divider: Option<crate::compaction::Beside>) -> El {
+    fn gap_el<S: TimelineHost>(s: &S, height: f32, divider: Option<crate::compaction::Beside>) -> El {
         let glide = if s.software_decorative_reduced() { rune::Spring::NONE } else { opencode_ui::roll::SLIDE };
-        let gap = rune::el().w_full().h(Self::gap_height(s, height, divider))
-            .inert().a11y_hidden().no_scroll_anchor().fold_glide(glide).fold_feather(0.0);
-        if !reply || height < 12.0 || divider.is_some() {
-            return gap;
-        }
-        // The prompt owns this space across the transition from working to streaming.
-        gap.center().child(rune::row().w_full().max_w(crate::style::content_w())
-            .child(opencode_ui::brand::mark(p, 12.0).mt(12.0).mb(-12.0)))
+        rune::el().w_full().h(Self::gap_height(s, height, divider)).inert().a11y_hidden().no_scroll_anchor().fold_glide(glide).fold_feather(0.0)
     }
 
     pub(super) fn apply_shell(&self, p: &Pal, shell: Option<RowShell<'_>>, el: El) -> El {
@@ -230,17 +223,16 @@ impl RowSpec {
     #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
     pub(super) fn build_with<S: TimelineHost>(&self, s: &S, p: &Pal, t: &Transcript, proj: &Projection, ctx: &TimelineRowCtx, shell: Option<RowShell<'_>>, cache: Option<CacheWrite>) -> El {
         let eager = EAGER_ROWS.get();
-        if let RowContent::Gap { height, reply, divider } = &self.content {
+        if let RowContent::Gap { height, divider } = &self.content {
             let h_bits = Self::gap_height(s, *height, *divider).to_bits();
             if !eager {
-                let mark = reply.then(|| (p.theme, p.generation, p.dark, p.forced, crate::style::content_w().to_bits()));
-                return rune::memo(self.key.as_str(), (h_bits, mark, ctx.reduced_motion, ctx.software_decorative_reduced), || {
+                return rune::memo(self.key.as_str(), (h_bits, ctx.reduced_motion, ctx.software_decorative_reduced), || {
                     ROW_BUILDS.set(ROW_BUILDS.get() + 1);
-                    Self::gap_el(s, p, *height, *reply, *divider)
+                    Self::gap_el(s, *height, *divider)
                 });
             }
             ROW_BUILDS.set(ROW_BUILDS.get() + 1);
-            return Self::gap_el(s, p, *height, *reply, *divider);
+            return Self::gap_el(s, *height, *divider);
         }
         let fade = ctx.fade;
         let find_ver = cache.map_or_else(|| self.host_version(s, &t.session), |c| c.find_ver);
@@ -383,7 +375,7 @@ impl RowSpec {
     pub(super) fn build_unmemoized<S: TimelineHost>(&self, s: &S, p: &Pal, t: &Transcript, proj: &Projection, fade: f32, latest_copy: Option<usize>) -> El {
         ROW_BUILDS.set(ROW_BUILDS.get() + 1);
         let el = match &self.content {
-            RowContent::Gap { height, reply, divider } => return Self::gap_el(s, p, *height, *reply, *divider),
+            RowContent::Gap { height, divider } => return Self::gap_el(s, *height, *divider),
             RowContent::User { message, above, below, top } => {
                 return self.build_user_unmemoized(s, p, t, *message, pending::PromptLayout { above: *above, below: *below, top: *top });
             }
